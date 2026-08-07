@@ -1,0 +1,25 @@
+package cache
+
+type CacheStats struct {
+	TotalRequests int
+	Hits          int
+	Misses        int
+	Evictions     int
+	HitRatio      float64
+}
+
+type Cache interface {
+	Get(key string) (value Asset, hit bool)
+
+	Put(key string, value Asset)
+
+	Evict() (evictedKey string, evicted bool)
+
+	Stats() CacheStats
+
+	Reset()
+
+	Len() int
+
+	Capacity() int
+}
