@@ -1,46 +1,46 @@
-@tailwind base;
+﻿@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* ─── Design tokens ──────────────────────────────────────────────────────── */
+
 :root {
-  /* Background layers */
+  
   --bg:          #0b0e14;
   --surface:     #13171f;
   --surface-alt: #191e28;
 
-  /* Borders */
+  
   --border:      #252c3d;
   --border-hair: #1c2130;
 
-  /* Text */
+  
   --text-primary:   #c9d4e8;
   --text-secondary: #7a889e;
   --text-muted:     #48566b;
 
-  /* Accent — soft indigo, used sparingly */
+  
   --accent:        #7b97f5;
   --accent-dark:   #5f7ee0;
   --accent-bg:     rgba(123, 151, 245, 0.10);
   --accent-border: rgba(123, 151, 245, 0.28);
 
-  /* Policy colors — deliberate teal / amber / violet trio */
+  
   --lru:  #2ec4b6;
   --lfu:  #e6a817;
   --fifo: #a78bfa;
 
-  /* States */
+  
   --success:    #34d399;
   --danger:     #f87171;
   --danger-bg:  rgba(248, 113, 113, 0.10);
   --danger-border: rgba(248, 113, 113, 0.30);
 
-  /* Typography */
+  
   --font-sans: 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'Menlo', 'Consolas', monospace;
 }
 
-/* ─── Base ───────────────────────────────────────────────────────────────── */
+
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html { height: 100%; }
@@ -55,14 +55,14 @@ body {
   min-height: 100vh;
 }
 
-/* ─── App shell ──────────────────────────────────────────────────────────── */
+
 .app-shell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
 
-/* ─── Header ─────────────────────────────────────────────────────────────── */
+
 .app-header {
   background: var(--surface);
   border-bottom: 1px solid var(--border-hair);
@@ -96,7 +96,7 @@ body {
   gap: 16px;
 }
 
-/* ─── Status indicator ───────────────────────────────────────────────────── */
+
 .header-status {
   display: flex;
   align-items: center;
@@ -120,7 +120,7 @@ body {
   50%       { opacity: 0.3; }
 }
 
-/* ─── Segmented tab control ──────────────────────────────────────────────── */
+
 .tab-nav {
   display: flex;
   background: var(--bg);
@@ -155,7 +155,7 @@ body {
   border-radius: 3px;
 }
 
-/* ─── Error banner ───────────────────────────────────────────────────────── */
+
 .error-banner {
   background: var(--danger-bg);
   border-bottom: 1px solid var(--danger-border);
@@ -179,14 +179,14 @@ body {
 }
 .error-dismiss:hover { opacity: 1; }
 
-/* ─── Main layout ────────────────────────────────────────────────────────── */
+
 .main-layout {
   flex: 1;
   display: flex;
   overflow: hidden;
 }
 
-/* ─── Settings sidebar ───────────────────────────────────────────────────── */
+
 .settings-panel {
   width: 248px;
   flex-shrink: 0;
@@ -213,7 +213,7 @@ body {
 
 .disabled-section { opacity: 0.38; pointer-events: none; }
 
-/* ─── Form elements ──────────────────────────────────────────────────────── */
+
 .field-label {
   display: block;
   font-size: 14px;
@@ -246,7 +246,7 @@ body {
   cursor: not-allowed;
 }
 
-/* Make select arrow visible on dark bg */
+
 select.input-field {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%237a889e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -257,7 +257,7 @@ select.input-field {
 .inline-row { display: flex; gap: 6px; align-items: flex-end; }
 .inline-row .input-field { flex: 1; min-width: 0; }
 
-/* ─── Buttons ────────────────────────────────────────────────────────────── */
+
 .button-row { display: flex; gap: 6px; margin-top: 14px; }
 
 .btn {
@@ -301,7 +301,7 @@ select.input-field {
 
 .w-full { width: 100%; margin-top: 10px; }
 
-/* ─── Hint text ──────────────────────────────────────────────────────────── */
+
 .hint {
   font-size: 13.5px;
   color: var(--text-muted);
@@ -310,7 +310,7 @@ select.input-field {
 }
 .mono { font-family: var(--font-mono); }
 
-/* ─── Content area ───────────────────────────────────────────────────────── */
+
 .content-area {
   flex: 1;
   overflow-y: auto;
@@ -320,16 +320,15 @@ select.input-field {
   gap: 16px;
 }
 
-/* ─── Panel card ─────────────────────────────────────────────────────────── */
-/* Flat card: hairline border, no drop shadow */
+
+
 .panel {
   background: var(--surface);
   border: 1px solid var(--border-hair);
   border-radius: 8px;
 }
 
-/* Inner content padding — applied to child containers, not .panel itself,
-   so the header row can span full width without padding gaps */
+
 .panel-inner { padding: 18px 20px; }
 
 .panel-title {
@@ -347,12 +346,12 @@ select.input-field {
   font-style: italic;
 }
 
-/* ─── Stats grid ─────────────────────────────────────────────────────────── */
+
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 1px;           /* hairline gaps between tiles */
-  background: var(--border-hair); /* gap color via background bleed */
+  gap: 1px;           
+  background: var(--border-hair); 
   border-radius: 4px;
   overflow: hidden;
   margin: 0 20px 20px;
@@ -364,7 +363,7 @@ select.input-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border-top: 2px solid transparent; /* accent bar, transparent by default */
+  border-top: 2px solid transparent; 
 }
 
 .stat-tile--accent {
@@ -392,13 +391,13 @@ select.input-field {
   color: var(--text-muted);
 }
 
-/* Panel with title above stats — used by StatsPanel */
+
 .panel-title-row {
   padding: 16px 20px 14px;
   border-bottom: 1px solid var(--border-hair);
 }
 
-/* ─── Cache visualization ────────────────────────────────────────────────── */
+
 .cache-header {
   display: flex;
   align-items: center;
@@ -428,18 +427,18 @@ select.input-field {
   font-variant-numeric: tabular-nums;
 }
 
-/* Capacity bar — sits directly below header, full width */
+
 .capacity-bar-track {
   height: 2px;
   background: var(--border-hair);
 }
 .capacity-bar-fill {
   height: 100%;
-  background: var(--lru); /* teal — matches LRU policy color when active */
+  background: var(--lru); 
   transition: width 0.35s ease;
 }
 
-/* Cache item list — hairline-divided rows, NOT individual cards */
+
 .cache-list {
   list-style: none;
   padding: 4px 0;
@@ -469,7 +468,7 @@ select.input-field {
   font-variant-numeric: tabular-nums;
 }
 
-/* ─── Compare layout ─────────────────────────────────────────────────────── */
+
 .compare-layout {
   flex: 1;
   overflow-y: auto;
@@ -514,7 +513,7 @@ select.input-field {
 
 .compare-chart-wrap { padding: 20px 16px 8px; }
 
-/* ─── Compare table ──────────────────────────────────────────────────────── */
+
 .compare-table {
   width: 100%;
   border-collapse: collapse;
@@ -567,7 +566,7 @@ select.input-field {
   color: var(--text-primary);
 }
 
-/* ─── Compare tooltip ────────────────────────────────────────────────────── */
+
 .compare-tooltip {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -600,3 +599,4 @@ select.input-field {
   font-weight: 600;
   text-align: right;
 }
+

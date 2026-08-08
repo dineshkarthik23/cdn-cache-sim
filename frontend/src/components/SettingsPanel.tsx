@@ -2,8 +2,6 @@ import { useState } from 'react';
 import type { Policy } from '../types';
 import { startSimulation, resetSimulation, sendRequest, changePolicy, changeCacheSize } from '../api/client';
 
-// Weighted random asset generator — matches backend traffic generator exactly.
-// logo.png 40%, index.html 25%, hero.png 15%, remaining 6 split evenly at ~3.33%
 const ASSETS = [
   'index.html', 'logo.png', 'hero.png',
   'style.css', 'app.js', 'avatar.png',
@@ -40,7 +38,6 @@ export default function SettingsPanel({
   const [batchN, setBatchN] = useState(20);
   const [busy, setBusy] = useState(false);
 
-  // For live resizing / policy change
   const [newPolicy, setNewPolicy] = useState<Policy>('LRU');
   const [newCapacity, setNewCapacity] = useState(10);
 
@@ -86,7 +83,7 @@ export default function SettingsPanel({
     setBusy(true);
     try {
       await changePolicy(newPolicy);
-      onRequestBatch(); // trigger cache+stats refresh
+      onRequestBatch();
     } catch (e) {
       onError((e as Error).message);
     } finally {
@@ -108,7 +105,6 @@ export default function SettingsPanel({
 
   return (
     <aside className="settings-panel">
-      {/* ── Simulation Setup ── */}
       <section className="panel-section">
         <h2 className="section-title">Simulation</h2>
 
@@ -155,7 +151,6 @@ export default function SettingsPanel({
         </div>
       </section>
 
-      {/* ── Traffic ── */}
       <section className={`panel-section ${!active ? 'disabled-section' : ''}`}>
         <h2 className="section-title">Traffic</h2>
         <p className="hint">Skewed distribution: logo.png 40%, index.html 25%, hero.png 15%, rest ~3.3% each.</p>
@@ -176,7 +171,6 @@ export default function SettingsPanel({
         </button>
       </section>
 
-      {/* ── Live Controls ── */}
       <section className={`panel-section ${!active ? 'disabled-section' : ''}`}>
         <h2 className="section-title">Live controls</h2>
 

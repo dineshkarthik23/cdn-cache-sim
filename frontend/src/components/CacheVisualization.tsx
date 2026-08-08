@@ -26,7 +26,6 @@ export default function CacheVisualization({ cache }: Props) {
         </div>
       </div>
 
-      {/* Full-width capacity bar — no padding, bleeds to edges */}
       <div className="capacity-bar-track">
         <div className="capacity-bar-fill" style={{ width: `${fillPct}%` }} />
       </div>

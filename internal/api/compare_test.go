@@ -6,10 +6,8 @@ import (
 	"testing"
 )
 
-// ─── POST /compare ────────────────────────────────────────────────────────────
-
 func TestCompare_ValidSkewed(t *testing.T) {
-	srv := newTestServer(t) // reuses helper from handlers_test.go
+	srv := newTestServer(t)
 	resp := postJSON(t, srv.URL+"/compare", map[string]any{
 		"trafficMode":  "skewed",
 		"requestCount": 200,
@@ -82,15 +80,12 @@ func TestCompare_ValidUniform(t *testing.T) {
 	}
 }
 
-// TestCompare_DoesNotAffectActiveSimulation verifies that /compare is fully
-// isolated and does not touch the active simulation state.
 func TestCompare_DoesNotAffectActiveSimulation(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 0, 0)
 	request(t, srv, "logo.png")
-	request(t, srv, "logo.png") // 1 hit
+	request(t, srv, "logo.png")
 
-	// Snapshot stats before /compare
 	before := decodeBody(t, getJSON(t, srv.URL+"/stats"))
 
 	postJSON(t, srv.URL+"/compare", map[string]any{
@@ -99,7 +94,6 @@ func TestCompare_DoesNotAffectActiveSimulation(t *testing.T) {
 		"capacity":     3,
 	}).Body.Close()
 
-	// Stats must be identical after /compare
 	after := decodeBody(t, getJSON(t, srv.URL+"/stats"))
 	if before["totalRequests"] != after["totalRequests"] {
 		t.Errorf("totalRequests changed after /compare: %v → %v",
@@ -149,8 +143,6 @@ func TestCompare_InvalidCapacity(t *testing.T) {
 	resp.Body.Close()
 }
 
-// TestCompare_HitsAndMissesSumToRequestCount is a fuzz-style check across
-// multiple (requestCount, capacity) combinations.
 func TestCompare_HitsAndMissesSumToRequestCount(t *testing.T) {
 	srv := newTestServer(t)
 	cases := []struct{ count, cap int }{
@@ -178,9 +170,6 @@ func TestCompare_HitsAndMissesSumToRequestCount(t *testing.T) {
 	}
 }
 
-// TestCompare_LFU_HasHigherOrEqualHitRatioThanFIFO verifies expected
-// ordering under skewed traffic (LFU should win for hot-key workloads).
-// We use a large count and small capacity to make the effect pronounced.
 func TestCompare_LFU_HasHigherOrEqualHitRatioThanFIFO(t *testing.T) {
 	srv := newTestServer(t)
 	resp := postJSON(t, srv.URL+"/compare", map[string]any{
@@ -200,8 +189,6 @@ func TestCompare_LFU_HasHigherOrEqualHitRatioThanFIFO(t *testing.T) {
 	}
 }
 
-// ─── helper ───────────────────────────────────────────────────────────────────
-
 func abs(x float64) float64 {
 	if x < 0 {
 		return -x
@@ -209,7 +196,6 @@ func abs(x float64) float64 {
 	return x
 }
 
-// Verify postJSON is usable without body — needed for some edge cases.
 func TestCompare_MalformedJSON(t *testing.T) {
 	srv := newTestServer(t)
 	resp, err := http.Post(srv.URL+"/compare", "application/json",

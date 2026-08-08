@@ -7,31 +7,23 @@ import (
 	"time"
 )
 
-// Handler wraps SimulationState and exposes each endpoint as a method.
-// Using a struct rather than package-level functions makes the state injectable
-// for tests (each test creates its own SimulationState via NewSimulationState).
 type Handler struct {
 	state *SimulationState
 }
 
-// NewHandler constructs a Handler for the given state.
 func NewHandler(state *SimulationState) *Handler {
 	return &Handler{state: state}
 }
 
-// writeJSON serialises v to JSON and writes it with the given HTTP status.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// writeError writes a JSON error object: {"error": "..."}.
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
-
-// ─── POST /start ─────────────────────────────────────────────────────────────
 
 type startRequest struct {
 	Policy          string `json:"policy"`
@@ -57,12 +49,10 @@ func (h *Handler) handleStart(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ─── POST /request ───────────────────────────────────────────────────────────
-
 func (h *Handler) handleRequest(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Key  string `json:"key"`
-		Size *int   `json:"size"` // pointer → detect absence vs explicit 0
+		Size *int   `json:"size"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
@@ -72,7 +62,7 @@ func (h *Handler) handleRequest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "key is required")
 		return
 	}
-	size := 1024 // default per spec
+	size := 1024
 	if req.Size != nil {
 		size = *req.Size
 	}
@@ -87,9 +77,6 @@ func (h *Handler) handleRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Sleep outside the state lock so concurrent requests aren't serialised
-	// on the simulated delay. The latencyMs value is the configured constant,
-	// not a measured wall-clock duration (intentional for a simulator).
 	if result.LatencyMs > 0 {
 		time.Sleep(time.Duration(result.LatencyMs) * time.Millisecond)
 	}
@@ -101,8 +88,6 @@ func (h *Handler) handleRequest(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ─── GET /cache ──────────────────────────────────────────────────────────────
-
 func (h *Handler) handleGetCache(w http.ResponseWriter, r *http.Request) {
 	snap, err := h.state.CacheSnapshot()
 	if err != nil {
@@ -111,8 +96,6 @@ func (h *Handler) handleGetCache(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, snap)
 }
-
-// ─── GET /stats ──────────────────────────────────────────────────────────────
 
 func (h *Handler) handleGetStats(w http.ResponseWriter, r *http.Request) {
 	snap, err := h.state.StatsSnapshot()
@@ -123,14 +106,10 @@ func (h *Handler) handleGetStats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, snap)
 }
 
-// ─── POST /reset ─────────────────────────────────────────────────────────────
-
 func (h *Handler) handleReset(w http.ResponseWriter, r *http.Request) {
 	h.state.Reset()
 	writeJSON(w, http.StatusOK, map[string]string{"status": "reset"})
 }
-
-// ─── POST /changePolicy ──────────────────────────────────────────────────────
 
 func (h *Handler) handleChangePolicy(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -149,8 +128,6 @@ func (h *Handler) handleChangePolicy(w http.ResponseWriter, r *http.Request) {
 		"policy": req.Policy,
 	})
 }
-
-// ─── POST /changeCacheSize ───────────────────────────────────────────────────
 
 func (h *Handler) handleChangeCacheSize(w http.ResponseWriter, r *http.Request) {
 	var req struct {

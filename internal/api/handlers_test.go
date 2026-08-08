@@ -11,10 +11,6 @@ import (
 	"github.com/dineshkarthik23/cdn-cache-sim/internal/api"
 )
 
-// ─── Test helpers ─────────────────────────────────────────────────────────────
-
-// newTestServer creates an isolated httptest.Server backed by a fresh
-// SimulationState. Each test gets its own server so tests never share state.
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	state := api.NewSimulationState()
@@ -23,7 +19,6 @@ func newTestServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// postJSON sends a POST request with a JSON body. body may be nil (empty body).
 func postJSON(t *testing.T, url string, body map[string]any) *http.Response {
 	t.Helper()
 	var b []byte
@@ -43,7 +38,6 @@ func postJSON(t *testing.T, url string, body map[string]any) *http.Response {
 	return resp
 }
 
-// getJSON sends a GET request.
 func getJSON(t *testing.T, url string) *http.Response {
 	t.Helper()
 	resp, err := http.Get(url)
@@ -53,7 +47,6 @@ func getJSON(t *testing.T, url string) *http.Response {
 	return resp
 }
 
-// decodeBody reads and JSON-decodes a response body, then closes it.
 func decodeBody(t *testing.T, resp *http.Response) map[string]any {
 	t.Helper()
 	defer resp.Body.Close()
@@ -64,7 +57,6 @@ func decodeBody(t *testing.T, resp *http.Response) map[string]any {
 	return m
 }
 
-// start is a convenience wrapper that POSTs /start and asserts 200 OK.
 func start(t *testing.T, srv *httptest.Server, policy string, capacity, cacheMs, originMs int) {
 	t.Helper()
 	resp := postJSON(t, srv.URL+"/start", map[string]any{
@@ -80,14 +72,11 @@ func start(t *testing.T, srv *httptest.Server, policy string, capacity, cacheMs,
 	resp.Body.Close()
 }
 
-// request POSTs /request and returns the decoded body.
 func request(t *testing.T, srv *httptest.Server, key string) map[string]any {
 	t.Helper()
 	resp := postJSON(t, srv.URL+"/request", map[string]any{"key": key})
 	return decodeBody(t, resp)
 }
-
-// ─── POST /start ──────────────────────────────────────────────────────────────
 
 func TestAPI_Start_Valid(t *testing.T) {
 	srv := newTestServer(t)
@@ -158,8 +147,6 @@ func TestAPI_Start_InvalidCapacityNegative(t *testing.T) {
 	resp.Body.Close()
 }
 
-// ─── POST /request ────────────────────────────────────────────────────────────
-
 func TestAPI_Request_BeforeStart(t *testing.T) {
 	srv := newTestServer(t)
 	resp := postJSON(t, srv.URL+"/request", map[string]any{"key": "logo.png"})
@@ -173,7 +160,6 @@ func TestAPI_Request_MissThenHit(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 0, 0)
 
-	// First request: miss.
 	b1 := request(t, srv, "logo.png")
 	if b1["hit"] != false {
 		t.Errorf("first request should be miss, got hit=%v", b1["hit"])
@@ -182,7 +168,6 @@ func TestAPI_Request_MissThenHit(t *testing.T) {
 		t.Errorf("key: want 'logo.png', got %v", b1["key"])
 	}
 
-	// Second request for same key: hit.
 	b2 := request(t, srv, "logo.png")
 	if b2["hit"] != true {
 		t.Errorf("second request should be hit, got hit=%v", b2["hit"])
@@ -191,16 +176,14 @@ func TestAPI_Request_MissThenHit(t *testing.T) {
 
 func TestAPI_Request_LatencyReflectsConfig(t *testing.T) {
 	srv := newTestServer(t)
-	// Use tiny non-zero latency values to verify assignment (sleep would be 3ms, 7ms).
+
 	start(t, srv, "LRU", 5, 3, 7)
 
-	// Miss → originLatencyMs.
 	b1 := request(t, srv, "logo.png")
 	if b1["latencyMs"] != float64(7) {
 		t.Errorf("miss latency: want 7, got %v", b1["latencyMs"])
 	}
 
-	// Hit → cacheLatencyMs.
 	b2 := request(t, srv, "logo.png")
 	if b2["latencyMs"] != float64(3) {
 		t.Errorf("hit latency: want 3, got %v", b2["latencyMs"])
@@ -210,7 +193,7 @@ func TestAPI_Request_LatencyReflectsConfig(t *testing.T) {
 func TestAPI_Request_DefaultSize(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 0, 0)
-	// No size field — should use default 1024 and succeed.
+
 	resp := postJSON(t, srv.URL+"/request", map[string]any{"key": "index.html"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 with default size, got %d", resp.StatusCode)
@@ -221,26 +204,21 @@ func TestAPI_Request_DefaultSize(t *testing.T) {
 func TestAPI_Request_MissingKey(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 0, 0)
-	resp := postJSON(t, srv.URL+"/request", map[string]any{"size": 512}) // no key
+	resp := postJSON(t, srv.URL+"/request", map[string]any{"size": 512})
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("expected 400 for missing key, got %d", resp.StatusCode)
 	}
 	resp.Body.Close()
 }
 
-// TestAPI_Request_EvictionOnCapacityFull verifies the cache evicts when full.
-// Verification uses GET /cache (read-only) rather than /request, because every
-// /request call on a full cache also triggers an eviction, which would corrupt
-// the state being asserted.
 func TestAPI_Request_EvictionOnCapacityFull(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "FIFO", 2, 0, 0)
 
-	request(t, srv, "a") // miss, inserts a → [a]
-	request(t, srv, "b") // miss, inserts b → [a, b] (full)
-	request(t, srv, "c") // miss, evicts "a" (FIFO head), inserts c → [b, c]
+	request(t, srv, "a")
+	request(t, srv, "b")
+	request(t, srv, "c")
 
-	// Read cache contents without mutating state.
 	cBody := decodeBody(t, getJSON(t, srv.URL+"/cache"))
 	items := cBody["items"].([]interface{})
 
@@ -261,8 +239,6 @@ func TestAPI_Request_EvictionOnCapacityFull(t *testing.T) {
 	}
 }
 
-// ─── GET /stats ───────────────────────────────────────────────────────────────
-
 func TestAPI_Stats_BeforeStart(t *testing.T) {
 	srv := newTestServer(t)
 	resp := getJSON(t, srv.URL+"/stats")
@@ -276,10 +252,6 @@ func TestAPI_Stats_Accuracy(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 2, 0, 0)
 
-	// a: miss (1)
-	// b: miss (2)
-	// a: hit  (3) — promotes a to MRU; b is now LRU
-	// c: miss (4) — evicts b (LRU)
 	request(t, srv, "a")
 	request(t, srv, "b")
 	request(t, srv, "a")
@@ -309,9 +281,8 @@ func TestAPI_Stats_AverageLatency(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 3, 7)
 
-	request(t, srv, "x") // miss → 7 ms
-	request(t, srv, "x") // hit  → 3 ms
-	// average = (7 + 3) / 2 = 5.0
+	request(t, srv, "x")
+	request(t, srv, "x")
 
 	resp := getJSON(t, srv.URL+"/stats")
 	s := decodeBody(t, resp)
@@ -323,8 +294,6 @@ func TestAPI_Stats_AverageLatency(t *testing.T) {
 		t.Errorf("averageLatencyMs: want ~5.0, got %.4f", avg)
 	}
 }
-
-// ─── GET /cache ───────────────────────────────────────────────────────────────
 
 func TestAPI_Cache_BeforeStart(t *testing.T) {
 	srv := newTestServer(t)
@@ -359,9 +328,9 @@ func TestAPI_Cache_ShowsInsertedItems(t *testing.T) {
 func TestAPI_Cache_HitCountTracked(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 0, 0)
-	request(t, srv, "logo.png")       // miss, hitCount = 0
-	request(t, srv, "logo.png")       // hit,  hitCount = 1
-	request(t, srv, "logo.png")       // hit,  hitCount = 2
+	request(t, srv, "logo.png")
+	request(t, srv, "logo.png")
+	request(t, srv, "logo.png")
 
 	resp := getJSON(t, srv.URL+"/cache")
 	body := decodeBody(t, resp)
@@ -383,13 +352,11 @@ func TestAPI_Cache_HitCountTracked(t *testing.T) {
 	}
 }
 
-// ─── POST /reset ──────────────────────────────────────────────────────────────
-
 func TestAPI_Reset_ZeroesState(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 0, 0)
 	request(t, srv, "a")
-	request(t, srv, "a") // hit
+	request(t, srv, "a")
 
 	resp := postJSON(t, srv.URL+"/reset", nil)
 	body := decodeBody(t, resp)
@@ -397,7 +364,6 @@ func TestAPI_Reset_ZeroesState(t *testing.T) {
 		t.Errorf("status: want 'reset', got %v", body["status"])
 	}
 
-	// After reset, /request must return 400 (no active sim).
 	resp2 := postJSON(t, srv.URL+"/request", map[string]any{"key": "a"})
 	if resp2.StatusCode != http.StatusBadRequest {
 		t.Errorf("expected 400 after reset, got %d", resp2.StatusCode)
@@ -407,15 +373,13 @@ func TestAPI_Reset_ZeroesState(t *testing.T) {
 
 func TestAPI_Reset_IsIdempotent(t *testing.T) {
 	srv := newTestServer(t)
-	// Reset on a never-started server should not panic or error.
+
 	resp := postJSON(t, srv.URL+"/reset", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("reset on empty state: expected 200, got %d", resp.StatusCode)
 	}
 	resp.Body.Close()
 }
-
-// ─── POST /changePolicy ───────────────────────────────────────────────────────
 
 func TestAPI_ChangePolicy_EmptiesCache(t *testing.T) {
 	srv := newTestServer(t)
@@ -430,7 +394,6 @@ func TestAPI_ChangePolicy_EmptiesCache(t *testing.T) {
 	}
 	resp.Body.Close()
 
-	// Cache must be empty after policy change.
 	cacheResp := getJSON(t, srv.URL+"/cache")
 	body := decodeBody(t, cacheResp)
 	items := body["items"].([]interface{})
@@ -462,21 +425,19 @@ func TestAPI_ChangePolicy_NoSim(t *testing.T) {
 }
 
 func TestAPI_ChangePolicy_NewPolicyWorksCorrectly(t *testing.T) {
-	// After switching from LRU to FIFO, the new cache should behave as FIFO.
+
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 2, 0, 0)
 	postJSON(t, srv.URL+"/changePolicy", map[string]any{"policy": "FIFO"}).Body.Close()
 
-	request(t, srv, "x") // miss
-	request(t, srv, "y") // miss
-	request(t, srv, "z") // miss — FIFO evicts "x" (oldest)
+	request(t, srv, "x")
+	request(t, srv, "y")
+	request(t, srv, "z")
 
 	if request(t, srv, "x")["hit"] != false {
 		t.Error("expected 'x' evicted under FIFO after policy change")
 	}
 }
-
-// ─── POST /changeCacheSize ────────────────────────────────────────────────────
 
 func TestAPI_ChangeCacheSize_ShrinkEvictsCorrectCount(t *testing.T) {
 	srv := newTestServer(t)
@@ -498,7 +459,6 @@ func TestAPI_ChangeCacheSize_ShrinkEvictsCorrectCount(t *testing.T) {
 		t.Errorf("capacity: want 3, got %v", body["capacity"])
 	}
 
-	// Verify shadow map matches: cache should now have exactly 3 items.
 	cacheResp := getJSON(t, srv.URL+"/cache")
 	cBody := decodeBody(t, cacheResp)
 	items := cBody["items"].([]interface{})
@@ -513,7 +473,6 @@ func TestAPI_ChangeCacheSize_NoShrinkNeeded(t *testing.T) {
 	request(t, srv, "a")
 	request(t, srv, "b")
 
-	// Shrink to 3: cache has 2 items, no evictions required.
 	resp := postJSON(t, srv.URL+"/changeCacheSize", map[string]any{"capacity": 3})
 	body := decodeBody(t, resp)
 	if body["evictions"] != float64(0) {
@@ -540,18 +499,16 @@ func TestAPI_ChangeCacheSize_NoSim(t *testing.T) {
 	resp.Body.Close()
 }
 
-// ─── Stats survive changePolicy ───────────────────────────────────────────────
-
 func TestAPI_Stats_SurviveChangePolicy(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 0, 0)
-	request(t, srv, "a") // miss
-	request(t, srv, "a") // hit
+	request(t, srv, "a")
+	request(t, srv, "a")
 
 	postJSON(t, srv.URL+"/changePolicy", map[string]any{"policy": "LFU"}).Body.Close()
 
 	s := decodeBody(t, getJSON(t, srv.URL+"/stats"))
-	// Stats must persist across policy change.
+
 	if s["totalRequests"] != float64(2) {
 		t.Errorf("totalRequests: want 2, got %v", s["totalRequests"])
 	}
@@ -559,8 +516,6 @@ func TestAPI_Stats_SurviveChangePolicy(t *testing.T) {
 		t.Errorf("hits: want 1, got %v", s["hits"])
 	}
 }
-
-// ─── CORS ─────────────────────────────────────────────────────────────────────
 
 func TestAPI_CORS_PreflightReturns204(t *testing.T) {
 	srv := newTestServer(t)
@@ -579,10 +534,6 @@ func TestAPI_CORS_PreflightReturns204(t *testing.T) {
 	}
 }
 
-// ─── Full E2E simulation sequence ────────────────────────────────────────────
-
-// TestAPI_E2E_FullSequence exercises the canonical workflow described in
-// phase2_notes.md: start → many requests → stats → reset.
 func TestAPI_E2E_FullSequence(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 3, 0, 0)
@@ -598,14 +549,12 @@ func TestAPI_E2E_FullSequence(t *testing.T) {
 		t.Errorf("totalRequests: want %d, got %d", len(assets), total)
 	}
 
-	// /cache should show at most 3 items.
 	cBody := decodeBody(t, getJSON(t, srv.URL+"/cache"))
 	items := cBody["items"].([]interface{})
 	if len(items) > 3 {
 		t.Errorf("cache items > capacity: %d", len(items))
 	}
 
-	// /reset → /request returns 400.
 	postJSON(t, srv.URL+"/reset", nil).Body.Close()
 	resp := postJSON(t, srv.URL+"/request", map[string]any{"key": "logo.png"})
 	if resp.StatusCode != http.StatusBadRequest {
@@ -614,10 +563,6 @@ func TestAPI_E2E_FullSequence(t *testing.T) {
 	resp.Body.Close()
 }
 
-// ─── Concurrent /request (race detector) ─────────────────────────────────────
-
-// TestAPI_Concurrent_Requests fires 50 goroutines each making 20 /request calls
-// against a shared server. The race detector will catch any unsynchronised access.
 func TestAPI_Concurrent_Requests(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 0, 0)
@@ -641,7 +586,6 @@ func TestAPI_Concurrent_Requests(t *testing.T) {
 		<-done
 	}
 
-	// After concurrent access the server must still be consistent.
 	resp := getJSON(t, srv.URL+"/cache")
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("expected 200 from /cache after concurrent requests, got %d", resp.StatusCode)
@@ -653,15 +597,13 @@ func TestAPI_Concurrent_Requests(t *testing.T) {
 	}
 }
 
-// ─── /start can be called multiple times ─────────────────────────────────────
-
 func TestAPI_Start_Reinit(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 0, 0)
 	for i := 0; i < 3; i++ {
 		request(t, srv, fmt.Sprintf("key-%d", i))
 	}
-	// Re-calling /start must reset everything.
+
 	start(t, srv, "FIFO", 2, 0, 0)
 
 	s := decodeBody(t, getJSON(t, srv.URL+"/stats"))

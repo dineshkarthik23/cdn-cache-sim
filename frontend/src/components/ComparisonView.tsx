@@ -6,7 +6,6 @@ import {
 import { runComparison } from '../api/client';
 import type { ComparePolicyResult } from '../types';
 
-// Deliberate teal / amber / violet trio — matches CSS --lru / --lfu / --fifo tokens
 const POLICY_COLORS: Record<string, string> = {
   LRU:  '#2ec4b6',
   LFU:  '#e6a817',
@@ -62,7 +61,6 @@ export default function ComparisonView() {
 
   return (
     <div className="panel">
-      {/* Controls row */}
       <div className="compare-controls">
         <div className="compare-field">
           <label className="field-label">Traffic pattern</label>
@@ -163,7 +161,6 @@ export default function ComparisonView() {
             </ResponsiveContainer>
           </div>
 
-          {/* Results table */}
           <table className="compare-table">
             <thead>
               <tr>

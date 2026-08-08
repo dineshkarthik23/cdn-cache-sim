@@ -64,7 +64,6 @@ export default function Dashboard() {
           <span className="logo-sub">eviction policy simulator</span>
         </div>
         <div className="header-right">
-          {/* Tab switcher */}
           <nav className="tab-nav">
             <button
               className={`tab-btn ${tab === 'simulator' ? 'tab-btn--active' : ''}`}

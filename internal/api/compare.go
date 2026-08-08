@@ -8,12 +8,6 @@ import (
 	"github.com/dineshkarthik23/cdn-cache-sim/internal/traffic"
 )
 
-// ─── /compare ────────────────────────────────────────────────────────────────
-//
-// POST /compare runs the same fixed key sequence through fresh LRU, LFU, and
-// FIFO instances independently, giving a fair apples-to-apples comparison.
-// It does NOT touch the active simulation state managed by SimulationState.
-
 type comparePolicyResult struct {
 	Policy    string  `json:"policy"`
 	HitRatio  float64 `json:"hitRatio"`
@@ -27,8 +21,8 @@ func (h *Handler) handleCompare(w http.ResponseWriter, r *http.Request) {
 		TrafficMode     string `json:"trafficMode"`
 		RequestCount    int    `json:"requestCount"`
 		Capacity        int    `json:"capacity"`
-		CacheLatencyMs  int    `json:"cacheLatencyMs"`  // accepted but unused in compare
-		OriginLatencyMs int    `json:"originLatencyMs"` // accepted but unused in compare
+		CacheLatencyMs  int    `json:"cacheLatencyMs"`
+		OriginLatencyMs int    `json:"originLatencyMs"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
@@ -47,8 +41,6 @@ func (h *Handler) handleCompare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Generate ONE fixed key sequence — identical for all three policies so
-	// the comparison is perfectly fair (same cache pressure, same working set).
 	keys := make([]string, req.RequestCount)
 	for i := range keys {
 		keys[i] = traffic.GenerateRequest(req.TrafficMode)
@@ -70,8 +62,7 @@ func (h *Handler) handleCompare(w http.ResponseWriter, r *http.Request) {
 				hits++
 			} else {
 				misses++
-				// Mirror the ProcessRequest eviction pattern:
-				// manually evict before Put so we can count it.
+
 				if c.Len() >= c.Capacity() {
 					if _, evicted := c.Evict(); evicted {
 						evictions++

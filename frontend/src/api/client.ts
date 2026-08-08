@@ -20,7 +20,6 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
       const body = await res.json();
       if (body?.error) msg = body.error;
     } catch {
-      // ignore parse failure — use status text
     }
     throw new Error(msg);
   }
