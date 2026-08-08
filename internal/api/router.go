@@ -2,7 +2,7 @@ package api
 
 import "net/http"
 
-// NewRouter constructs the HTTP mux with all Phase 2 routes and wraps it in
+// NewRouter constructs the HTTP mux with all Phase 2–4 routes and wraps it in
 // a permissive CORS middleware for the Phase 3 frontend.
 //
 // Go 1.22+ method-qualified patterns ("POST /start") are used so the mux
@@ -11,6 +11,7 @@ func NewRouter(state *SimulationState) http.Handler {
 	h := NewHandler(state)
 	mux := http.NewServeMux()
 
+	// Phase 2 — simulation
 	mux.HandleFunc("POST /start", h.handleStart)
 	mux.HandleFunc("POST /request", h.handleRequest)
 	mux.HandleFunc("GET /cache", h.handleGetCache)
@@ -18,6 +19,9 @@ func NewRouter(state *SimulationState) http.Handler {
 	mux.HandleFunc("POST /reset", h.handleReset)
 	mux.HandleFunc("POST /changePolicy", h.handleChangePolicy)
 	mux.HandleFunc("POST /changeCacheSize", h.handleChangeCacheSize)
+
+	// Phase 4 — isolated policy comparison (does not touch active sim state)
+	mux.HandleFunc("POST /compare", h.handleCompare)
 
 	return corsMiddleware(mux)
 }
