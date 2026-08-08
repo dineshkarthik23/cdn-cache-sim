@@ -1,6 +1,6 @@
 # CacheSphere
 
-A cache eviction simulator built with **Go** and **React**, written as a learning and portfolio project.
+A cache eviction simulator built with **Go** and **React**, written as a learning project.
 
 > **Note:** CacheSphere is not a production CDN. It does not make real network calls, communicate with an origin server, persist data, or manage multiple users.
 
