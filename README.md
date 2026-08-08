@@ -1,12 +1,16 @@
 # CacheSphere
 
-<<<<<<< HEAD
-A cache eviction simulator built in Go + React, written as a learning project. It is **not a production CDN** — there are no real network calls, no origin server, and no persistent storage. The purpose is to demonstrate correct implementations of LRU, LFU, and FIFO eviction policies, expose them through a clean REST API, and make the results visible in a live browser dashboard.
-=======
-CacheSphere is a cache eviction simulator built with Go and React. It demonstrates LRU, LFU, and FIFO cache policies through a Go REST API and a live browser dashboard.
->>>>>>> d89d50f (update readme)
+A cache eviction simulator built with **Go** and **React**, written as a learning and portfolio project.
 
-This is a learning and portfolio project, not a production CDN. It does not make real origin-server calls, persist data, or manage multiple users.
+> **Note:** CacheSphere is not a production CDN. It does not make real network calls, communicate with an origin server, persist data, or manage multiple users.
+
+The project demonstrates the implementation and behavior of three cache eviction policies:
+
+- **LRU (Least Recently Used)**
+- **LFU (Least Frequently Used)**
+- **FIFO (First In, First Out)**
+
+The policies are exposed through a clean **REST API** and visualized through a live browser-based dashboard.
 
 ## Architecture
 
