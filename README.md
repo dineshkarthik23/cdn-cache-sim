@@ -14,35 +14,29 @@ The policies are exposed through a clean **REST API** and visualized through a l
 
 ## Architecture
 
-```text
-Browser on http://localhost:5173
-        |
-        | fetch JSON
-        v
-React dashboard
-  SettingsPanel
-  StatsPanel
-  CacheVisualization
-  ComparisonView
-        |
-        | HTTP requests to http://localhost:8080
-        v
-Go REST API
-  POST /start
-  POST /request
-  GET  /cache
-  GET  /stats
-  POST /reset
-  POST /changePolicy
-  POST /changeCacheSize
-  POST /compare
-        |
-        v
-Cache engine in internal/cache
-  LRU  uses a map and doubly linked list
-  LFU  uses item lookup, frequency buckets, and min frequency tracking
-  FIFO uses a map and insertion-order queue
-```
+\`\`\`
+Browser (Client)
+cachesphere.vercel.app / localhost:5173
+        │
+        ▼
+React + TypeScript Dashboard  (Vercel — static)
+SettingsPanel · StatsPanel · CacheVisualization · ComparisonView
+        │  HTTPS / JSON
+        ▼
+Go REST API Server  (Render — always-on)
+POST /start   POST /request   GET /cache   GET /stats
+POST /reset   POST /changePolicy   POST /changeCacheSize   POST /compare
+        │
+        ▼
+Cache Engine — internal/cache  (mutex-protected)
+┌─────────────┬──────────────────┬────────────────────┐
+│    LRU      │       LFU        │        FIFO          │
+│ HashMap +   │ HashMap +        │ HashMap +            │
+│ Doubly      │ Frequency Buckets│ Insertion-Order Queue│
+│ Linked List │ + MinFreq Track  │                      │
+│   O(1)      │  O(1) amortized  │        O(1)          │
+└─────────────┴──────────────────┴────────────────────┘
+\`\`\`
 
 ## Requirements
 
