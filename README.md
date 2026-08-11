@@ -14,29 +14,31 @@ The policies are exposed through a clean **REST API** and visualized through a l
 
 ## Architecture
 
-\`\`\`
+```
 Browser (Client)
 cachesphere.vercel.app / localhost:5173
-        │
-        ▼
-React + TypeScript Dashboard  (Vercel — static)
-SettingsPanel · StatsPanel · CacheVisualization · ComparisonView
-        │  HTTPS / JSON
-        ▼
-Go REST API Server  (Render — always-on)
+        |
+        v
+React + TypeScript Dashboard  (Vercel - static)
+SettingsPanel . StatsPanel . CacheVisualization . ComparisonView
+        |  HTTPS / JSON
+        v
+Go REST API Server  (Render)
 POST /start   POST /request   GET /cache   GET /stats
 POST /reset   POST /changePolicy   POST /changeCacheSize   POST /compare
-        │
-        ▼
-Cache Engine — internal/cache  (mutex-protected)
-┌─────────────┬──────────────────┬────────────────────┐
-│    LRU      │       LFU        │        FIFO          │
-│ HashMap +   │ HashMap +        │ HashMap +            │
-│ Doubly      │ Frequency Buckets│ Insertion-Order Queue│
-│ Linked List │ + MinFreq Track  │                      │
-│   O(1)      │  O(1) amortized  │        O(1)          │
-└─────────────┴──────────────────┴────────────────────┘
-\`\`\`
+        |
+        v
+Cache Engine - internal/cache  (mutex-protected)
+
++-------------+-------------------+------------------------+
+|     LRU     |        LFU        |          FIFO          |
++-------------+-------------------+------------------------+
+| HashMap +   | HashMap +         | HashMap +               |
+| Doubly      | Frequency Buckets | Insertion-Order Queue   |
+| Linked List | + MinFreq Track   |                         |
+|    O(1)     |  O(1) amortized   |          O(1)           |
++-------------+-------------------+------------------------+
+```
 
 ## Requirements
 
