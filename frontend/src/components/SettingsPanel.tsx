@@ -151,7 +151,10 @@ export default function SettingsPanel({
         <ParameterGuide topic="capacity" />
 
         <div className="latency-group">
-          <span className="field-label latency-group-title">Latency gap</span>
+          <div className="latency-heading">
+            <span className="field-label latency-group-title">Latency gap</span>
+            <span className="parameter-guide-icon" aria-hidden="true">i</span>
+          </div>
           <div className="latency-fields">
             <label className="latency-field-label">
               Cache hit <span>ms</span>
@@ -174,8 +177,8 @@ export default function SettingsPanel({
         <ParameterGuide topic="latency" />
 
         <div className="button-row">
-          <button className="btn btn-primary" onClick={handleStart} disabled={busy}>
-            {busy ? 'Working…' : 'Start'}
+          <button className="btn btn-primary" onClick={handleStart} disabled={busy || active}>
+            {active ? 'Running' : busy ? 'Working…' : 'Start'}
           </button>
           <button className="btn btn-ghost" onClick={handleReset} disabled={busy || !active}>
             Reset

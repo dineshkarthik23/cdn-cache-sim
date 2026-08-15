@@ -6,11 +6,12 @@ export interface RequestFeedItem extends RequestResult {
 
 interface Props {
   requests: RequestFeedItem[];
+  highlighted: boolean;
 }
 
-export default function RequestFeed({ requests }: Props) {
+export default function RequestFeed({ requests, highlighted }: Props) {
   return (
-    <aside className="request-feed panel" aria-live="polite" aria-label="Recent requests">
+    <aside className={`request-feed panel ${highlighted ? 'request-feed--highlighted' : ''}`} aria-live="polite" aria-label="Recent requests">
       <div className="request-feed-header">
         <span className="panel-title">Request feed</span>
         <span className="request-feed-count">latest {requests.length}/8</span>

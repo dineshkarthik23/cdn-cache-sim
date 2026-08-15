@@ -1074,3 +1074,68 @@ select.input-field {
   .cache-slot--leaving, .cache-slot--entering, .request-feed-item { animation: none; }
 }
 
+/* Refinement: keep policy color as a pinpoint, not a theme. */
+.settings-panel {
+  border-right-color: var(--border-hair);
+}
+.settings-panel .section-title:first-child { color: var(--text-muted); }
+.settings-panel .input-field:focus { border-color: var(--accent); }
+.settings-panel .btn-primary { background: var(--accent); border-color: var(--accent); }
+.settings-panel .btn-primary:not(:disabled):hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+.capacity-slider { accent-color: var(--accent); }
+
+.policy-segment--lru { color: color-mix(in srgb, var(--lru) 58%, var(--text-muted)); }
+.policy-segment--lfu { color: color-mix(in srgb, var(--lfu) 58%, var(--text-muted)); }
+.policy-segment--fifo { color: color-mix(in srgb, var(--fifo) 58%, var(--text-muted)); }
+.policy-segment--selected {
+  background: var(--surface-alt);
+  border-color: var(--segment-color);
+  color: var(--segment-color);
+}
+
+.latency-heading { display: flex; align-items: center; gap: 6px; }
+.latency-heading .parameter-guide-icon { margin-top: 0; }
+
+.workspace-empty-state {
+  display: flex;
+  min-height: 232px;
+  flex-direction: column;
+  justify-content: center;
+  padding: 28px;
+  border-style: dashed;
+  color: var(--text-secondary);
+}
+.workspace-empty-kicker {
+  margin-bottom: 5px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.workspace-empty-state p { max-width: 390px; font-size: 16px; line-height: 1.5; }
+
+.cache-visualization {
+  border-color: var(--border-hair);
+  border-top: 2px solid var(--cache-policy-color);
+}
+.cache-visualization .capacity-bar-fill { background: var(--accent); }
+.cache-slot--filled { border-color: var(--border); }
+.cache-slot-hits { color: var(--text-muted); }
+
+.request-feed { transition: border-color 160ms ease, box-shadow 160ms ease; }
+.request-feed--highlighted {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px rgba(123, 151, 245, 0.12);
+}
+
+.header-status { color: var(--text-secondary); }
+.header-status--lru .status-dot { background: var(--lru); }
+.header-status--lfu .status-dot { background: var(--lfu); }
+.header-status--fifo .status-dot { background: var(--fifo); }
+
+@media (prefers-reduced-motion: reduce) {
+  .request-feed { transition: none; }
+}
+

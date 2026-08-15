@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CacheState, Stats, Policy, RequestResult } from '../types';
 import { getCache, getStats } from '../api/client';
 import SettingsPanel from './SettingsPanel';
@@ -21,6 +21,8 @@ export default function Dashboard() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [requests, setRequests] = useState<RequestFeedItem[]>([]);
+  const [feedHighlighted, setFeedHighlighted] = useState(false);
+  const feedHighlightTimer = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
     if (!active) return;
@@ -41,11 +43,16 @@ export default function Dashboard() {
     return () => clearInterval(id);
   }, [active, refresh]);
 
+  useEffect(() => () => {
+    if (feedHighlightTimer.current !== null) window.clearTimeout(feedHighlightTimer.current);
+  }, []);
+
   function handleStart() {
     setActive(true);
     setCache(null);
     setStats(null);
     setRequests([]);
+    setFeedHighlighted(false);
     setError(null);
     setTimeout(refresh, 50);
   }
@@ -57,10 +64,14 @@ export default function Dashboard() {
     setPolicy(null);
     setError(null);
     setRequests([]);
+    setFeedHighlighted(false);
   }
 
   function handleRequestBatch() {
     refresh();
+    setFeedHighlighted(true);
+    if (feedHighlightTimer.current !== null) window.clearTimeout(feedHighlightTimer.current);
+    feedHighlightTimer.current = window.setTimeout(() => setFeedHighlighted(false), 550);
   }
 
   function handleRequest(result: RequestResult) {
@@ -90,7 +101,7 @@ export default function Dashboard() {
             </button>
           </nav>
           {active && policy && (
-            <div className="header-status">
+            <div className={`header-status header-status--${policy.toLowerCase()}`}>
               <span className="status-dot" />
               <span className="status-text">{policy} active</span>
             </div>
@@ -123,11 +134,20 @@ export default function Dashboard() {
               onPolicySelected={setSelectedPolicy}
             />
             <div className="content-area">
-              <StatsPanel stats={stats} />
-              <div className="cache-workbench">
-                <CacheVisualization cache={cache} />
-                <RequestFeed requests={requests} />
-              </div>
+              {!active ? (
+                <section className="workspace-empty-state panel">
+                  <span className="workspace-empty-kicker">Ready when you are</span>
+                  <p>Configure your simulation on the left, then hit Start to watch the cache fill up.</p>
+                </section>
+              ) : (
+                <>
+                  <StatsPanel stats={stats} />
+                  <div className="cache-workbench">
+                    <CacheVisualization cache={cache} />
+                    <RequestFeed requests={requests} highlighted={feedHighlighted} />
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </main>

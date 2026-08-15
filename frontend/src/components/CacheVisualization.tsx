@@ -67,7 +67,7 @@ export default function CacheVisualization({ cache }: Props) {
         <div className="cache-header">
           <span className="panel-title">Cache workspace</span>
         </div>
-        <p className="empty-state">Start a simulation to open the cache workspace.</p>
+        <p className="empty-state">Preparing the cache workspace.</p>
       </section>
     );
   }

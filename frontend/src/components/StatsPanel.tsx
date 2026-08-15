@@ -10,11 +10,7 @@ const ms   = (n: number) => `${n.toFixed(1)}`;
 
 export default function StatsPanel({ stats }: Props) {
   if (!stats) {
-    return (
-      <div className="panel panel--stats">
-        <p className="empty-state">Start a simulation to see statistics.</p>
-      </div>
-    );
+    return null;
   }
 
   const tiles: { label: string; value: string; accent?: boolean }[] = [
