@@ -14,29 +14,31 @@ The policies are exposed through a clean **REST API** and visualized through a l
 
 ## Architecture
 
-\`\`\`
+```
 Browser (Client)
 cachesphere.vercel.app / localhost:5173
-        │
-        ▼
-React + TypeScript Dashboard  (Vercel — static)
-SettingsPanel · StatsPanel · CacheVisualization · ComparisonView
-        │  HTTPS / JSON
-        ▼
-Go REST API Server  (Render — always-on)
+        |
+        v
+React + TypeScript Dashboard  (Vercel - static)
+SettingsPanel . StatsPanel . CacheVisualization . ComparisonView
+        |  HTTPS / JSON
+        v
+Go REST API Server  (Render)
 POST /start   POST /request   GET /cache   GET /stats
 POST /reset   POST /changePolicy   POST /changeCacheSize   POST /compare
-        │
-        ▼
-Cache Engine — internal/cache  (mutex-protected)
-┌─────────────┬──────────────────┬────────────────────┐
-│    LRU      │       LFU        │        FIFO          │
-│ HashMap +   │ HashMap +        │ HashMap +            │
-│ Doubly      │ Frequency Buckets│ Insertion-Order Queue│
-│ Linked List │ + MinFreq Track  │                      │
-│   O(1)      │  O(1) amortized  │        O(1)          │
-└─────────────┴──────────────────┴────────────────────┘
-\`\`\`
+        |
+        v
+Cache Engine - internal/cache  (mutex-protected)
+
++-------------+-------------------+------------------------+
+|     LRU     |        LFU        |          FIFO          |
++-------------+-------------------+------------------------+
+| HashMap +   | HashMap +         | HashMap +               |
+| Doubly      | Frequency Buckets | Insertion-Order Queue   |
+| Linked List | + MinFreq Track   |                         |
+|    O(1)     |  O(1) amortized   |          O(1)           |
++-------------+-------------------+------------------------+
+```
 
 ## Requirements
 
@@ -81,17 +83,6 @@ http://localhost:5173
 ```
 
 In the UI, choose a policy, set the cache capacity and latency values, click Start, then send request batches to watch cache contents and statistics update.
-
-## API Smoke Test
-
-With the backend running, you can test the API directly from another terminal:
-
-```bash
-curl -X POST http://localhost:8080/start -H "Content-Type: application/json" -d "{\"policy\":\"LRU\",\"capacity\":5,\"cacheLatencyMs\":5,\"originLatencyMs\":150}"
-curl -X POST http://localhost:8080/request -H "Content-Type: application/json" -d "{\"key\":\"logo.png\",\"size\":1024}"
-curl http://localhost:8080/stats
-curl http://localhost:8080/cache
-```
 
 ## Build And Test
 
