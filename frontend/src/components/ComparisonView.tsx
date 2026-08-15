@@ -5,12 +5,38 @@ import {
 } from 'recharts';
 import { runComparison } from '../api/client';
 import type { ComparePolicyResult } from '../types';
+import ParameterGuide from './ParameterGuide';
 
 const POLICY_COLORS: Record<string, string> = {
   LRU:  '#2ec4b6',
   LFU:  '#e6a817',
   FIFO: '#a78bfa',
 };
+
+function comparisonTakeaway(
+  results: ComparePolicyResult[],
+  mode: 'skewed' | 'uniform',
+): string | null {
+  if (results.length === 0) return null;
+
+  const ranked = [...results].sort((a, b) => b.hitRatio - a.hitRatio);
+  const winner = ranked[0];
+  const runnerUp = ranked[1];
+  const trafficExplanation = mode === 'skewed'
+    ? 'A few files stay popular, so remembering popularity or recent demand has something useful to work with.'
+    : 'Each file gets a more even chance, so there is less repeat behavior for any policy to exploit.';
+
+  if (!runnerUp || Math.abs(winner.hitRatio - runnerUp.hitRatio) < 0.000001) {
+    const tiedPolicies = ranked
+      .filter(result => Math.abs(result.hitRatio - winner.hitRatio) < 0.000001)
+      .map(result => result.policy)
+      .join(', ');
+    return `Under ${mode} traffic, ${tiedPolicies} finished level at ${(winner.hitRatio * 100).toFixed(1)}%. ${trafficExplanation}`;
+  }
+
+  const margin = (winner.hitRatio - runnerUp.hitRatio) * 100;
+  return `Under ${mode} traffic, ${winner.policy} led ${runnerUp.policy} by ${margin.toFixed(1)} percentage points. ${trafficExplanation}`;
+}
 
 interface TooltipPayload { payload?: ComparePolicyResult }
 
@@ -38,6 +64,7 @@ export default function ComparisonView() {
   const [requestCount, setRequestCount] = useState(100);
   const [capacity, setCapacity] = useState(5);
   const [results, setResults] = useState<ComparePolicyResult[] | null>(null);
+  const [resultMode, setResultMode] = useState<'skewed' | 'uniform' | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +74,7 @@ export default function ComparisonView() {
     try {
       const res = await runComparison({ trafficMode: mode, requestCount, capacity });
       setResults(res.results);
+      setResultMode(mode);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -58,6 +86,7 @@ export default function ComparisonView() {
     ...r,
     hitPct: parseFloat((r.hitRatio * 100).toFixed(2)),
   }));
+  const takeaway = results && resultMode ? comparisonTakeaway(results, resultMode) : null;
 
   return (
     <div className="panel">
@@ -98,6 +127,9 @@ export default function ComparisonView() {
             {loading ? 'Running…' : 'Run'}
           </button>
         </div>
+      </div>
+      <div className="compare-parameter-guide">
+        <ParameterGuide topic="comparisonTraffic" />
       </div>
 
       <p className="compare-intro">
@@ -191,6 +223,7 @@ export default function ComparisonView() {
               ))}
             </tbody>
           </table>
+          {takeaway && <p className="compare-takeaway">{takeaway}</p>}
         </>
       )}
     </div>

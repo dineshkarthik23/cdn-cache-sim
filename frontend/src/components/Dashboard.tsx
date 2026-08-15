@@ -1,10 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { CacheState, Stats, Policy } from '../types';
+import type { CacheState, Stats, Policy, RequestResult } from '../types';
 import { getCache, getStats } from '../api/client';
 import SettingsPanel from './SettingsPanel';
 import CacheVisualization from './CacheVisualization';
 import StatsPanel from './StatsPanel';
 import ComparisonView from './ComparisonView';
+import IntroSection from './IntroSection';
+import PolicyExplainer from './PolicyExplainer';
+import RequestFeed, { type RequestFeedItem } from './RequestFeed';
 
 const POLL_MS = 800;
 type Tab = 'simulator' | 'compare';
@@ -13,9 +16,11 @@ export default function Dashboard() {
   const [tab, setTab] = useState<Tab>('simulator');
   const [active, setActive] = useState(false);
   const [policy, setPolicy] = useState<Policy | null>(null);
+  const [selectedPolicy, setSelectedPolicy] = useState<Policy>('LRU');
   const [cache, setCache] = useState<CacheState | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [requests, setRequests] = useState<RequestFeedItem[]>([]);
 
   const refresh = useCallback(async () => {
     if (!active) return;
@@ -40,6 +45,7 @@ export default function Dashboard() {
     setActive(true);
     setCache(null);
     setStats(null);
+    setRequests([]);
     setError(null);
     setTimeout(refresh, 50);
   }
@@ -50,10 +56,15 @@ export default function Dashboard() {
     setStats(null);
     setPolicy(null);
     setError(null);
+    setRequests([]);
   }
 
   function handleRequestBatch() {
     refresh();
+  }
+
+  function handleRequest(result: RequestResult) {
+    setRequests(previous => [{ ...result, id: Date.now() + Math.random() }, ...previous].slice(0, 8));
   }
 
   return (
@@ -95,18 +106,29 @@ export default function Dashboard() {
       )}
 
       {tab === 'simulator' ? (
-        <main className="main-layout">
-          <SettingsPanel
-            active={active}
-            currentPolicy={policy}
-            onStart={handleStart}
-            onReset={handleReset}
-            onRequestBatch={handleRequestBatch}
-            onError={setError}
-          />
-          <div className="content-area">
-            <StatsPanel stats={stats} />
-            <CacheVisualization cache={cache} />
+        <main className="simulator-page">
+          <div className="simulator-explainer">
+            <IntroSection />
+            <PolicyExplainer selectedPolicy={selectedPolicy} />
+          </div>
+          <div className="main-layout">
+            <SettingsPanel
+              active={active}
+              currentPolicy={policy}
+              onStart={handleStart}
+              onReset={handleReset}
+              onRequestBatch={handleRequestBatch}
+              onRequest={handleRequest}
+              onError={setError}
+              onPolicySelected={setSelectedPolicy}
+            />
+            <div className="content-area">
+              <StatsPanel stats={stats} />
+              <div className="cache-workbench">
+                <CacheVisualization cache={cache} />
+                <RequestFeed requests={requests} />
+              </div>
+            </div>
           </div>
         </main>
       ) : (

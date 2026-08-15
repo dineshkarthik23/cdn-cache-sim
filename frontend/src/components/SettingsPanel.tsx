@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import type { Policy } from '../types';
+import type { Policy, RequestResult } from '../types';
 import { startSimulation, resetSimulation, sendRequest, changePolicy, changeCacheSize } from '../api/client';
+import ParameterGuide from './ParameterGuide';
 
 const ASSETS = [
   'index.html', 'logo.png', 'hero.png',
@@ -25,11 +26,13 @@ interface Props {
   onStart: () => void;
   onReset: () => void;
   onRequestBatch: () => void;
+  onRequest: (result: RequestResult) => void;
   onError: (msg: string) => void;
+  onPolicySelected: (policy: Policy) => void;
 }
 
 export default function SettingsPanel({
-  active, currentPolicy, onStart, onReset, onRequestBatch, onError,
+  active, currentPolicy, onStart, onReset, onRequestBatch, onRequest, onError, onPolicySelected,
 }: Props) {
   const [policy, setPolicy] = useState<Policy>('LRU');
   const [capacity, setCapacity] = useState(10);
@@ -45,6 +48,7 @@ export default function SettingsPanel({
     setBusy(true);
     try {
       await startSimulation({ policy, capacity, cacheLatencyMs: cacheMs, originLatencyMs: originMs });
+      onPolicySelected(policy);
       onStart();
     } catch (e) {
       onError((e as Error).message);
@@ -69,7 +73,8 @@ export default function SettingsPanel({
     setBusy(true);
     try {
       for (let i = 0; i < batchN; i++) {
-        await sendRequest(weightedRandom());
+        const result = await sendRequest(weightedRandom());
+        onRequest(result);
       }
       onRequestBatch();
     } catch (e) {
@@ -83,6 +88,8 @@ export default function SettingsPanel({
     setBusy(true);
     try {
       await changePolicy(newPolicy);
+      setPolicy(newPolicy);
+      onPolicySelected(newPolicy);
       onRequestBatch();
     } catch (e) {
       onError((e as Error).message);
@@ -104,42 +111,67 @@ export default function SettingsPanel({
   }
 
   return (
-    <aside className="settings-panel">
+    <aside className={`settings-panel settings-panel--${policy.toLowerCase()}`}>
       <section className="panel-section">
         <h2 className="section-title">Simulation</h2>
 
         <label className="field-label">Policy</label>
-        <select
-          className="input-field"
-          value={policy}
-          onChange={e => setPolicy(e.target.value as Policy)}
-          disabled={busy}
-        >
+        <div className="policy-segmented-control" role="group" aria-label="Cache policy">
           {(['LRU', 'LFU', 'FIFO'] as Policy[]).map(p => (
-            <option key={p} value={p}>{p}</option>
+            <button
+              className={`policy-segment policy-segment--${p.toLowerCase()} ${policy === p ? 'policy-segment--selected' : ''}`}
+              key={p}
+              type="button"
+              onClick={() => {
+                setPolicy(p);
+                onPolicySelected(p);
+              }}
+              disabled={busy}
+              aria-pressed={policy === p}
+            >
+              {p}
+            </button>
           ))}
-        </select>
+        </div>
 
         <label className="field-label">Cache capacity (items)</label>
-        <input
-          type="number" min={1} className="input-field"
-          value={capacity} onChange={e => setCapacity(Number(e.target.value))}
-          disabled={busy}
-        />
+        <div className="capacity-control">
+          <input
+            className="capacity-slider"
+            type="range" min={2} max={50}
+            value={capacity} onChange={e => setCapacity(Number(e.target.value))}
+            disabled={busy}
+          />
+          <input
+            type="number" min={2} max={50} className="input-field capacity-number"
+            value={capacity} onChange={e => setCapacity(Number(e.target.value))}
+            disabled={busy}
+          />
+        </div>
+        <ParameterGuide topic="capacity" />
 
-        <label className="field-label">Cache hit delay (ms)</label>
-        <input
-          type="number" min={0} className="input-field"
-          value={cacheMs} onChange={e => setCacheMs(Number(e.target.value))}
-          disabled={busy}
-        />
-
-        <label className="field-label">Origin miss delay (ms)</label>
-        <input
-          type="number" min={0} className="input-field"
-          value={originMs} onChange={e => setOriginMs(Number(e.target.value))}
-          disabled={busy}
-        />
+        <div className="latency-group">
+          <span className="field-label latency-group-title">Latency gap</span>
+          <div className="latency-fields">
+            <label className="latency-field-label">
+              Cache hit <span>ms</span>
+              <input
+                type="number" min={0} className="input-field"
+                value={cacheMs} onChange={e => setCacheMs(Number(e.target.value))}
+                disabled={busy}
+              />
+            </label>
+            <label className="latency-field-label">
+              Origin miss <span>ms</span>
+              <input
+                type="number" min={0} className="input-field"
+                value={originMs} onChange={e => setOriginMs(Number(e.target.value))}
+                disabled={busy}
+              />
+            </label>
+          </div>
+        </div>
+        <ParameterGuide topic="latency" />
 
         <div className="button-row">
           <button className="btn btn-primary" onClick={handleStart} disabled={busy}>
@@ -154,6 +186,7 @@ export default function SettingsPanel({
       <section className={`panel-section ${!active ? 'disabled-section' : ''}`}>
         <h2 className="section-title">Traffic</h2>
         <p className="hint">Skewed distribution: logo.png 40%, index.html 25%, hero.png 15%, rest ~3.3% each.</p>
+        <ParameterGuide topic="traffic" />
 
         <label className="field-label">Requests per batch</label>
         <input
@@ -175,17 +208,21 @@ export default function SettingsPanel({
         <h2 className="section-title">Live controls</h2>
 
         <label className="field-label">Switch policy</label>
-        <div className="inline-row">
-          <select
-            className="input-field"
-            value={newPolicy}
-            onChange={e => setNewPolicy(e.target.value as Policy)}
-            disabled={!active || busy}
-          >
+        <div className="live-policy-row">
+          <div className="policy-segmented-control policy-segmented-control--compact" role="group" aria-label="New cache policy">
             {(['LRU', 'LFU', 'FIFO'] as Policy[]).map(p => (
-              <option key={p} value={p}>{p}</option>
+              <button
+                className={`policy-segment policy-segment--${p.toLowerCase()} ${newPolicy === p ? 'policy-segment--selected' : ''}`}
+                key={p}
+                type="button"
+                onClick={() => setNewPolicy(p)}
+                disabled={!active || busy}
+                aria-pressed={newPolicy === p}
+              >
+                {p}
+              </button>
             ))}
-          </select>
+          </div>
           <button
             className="btn btn-secondary"
             onClick={handleChangePolicy}
