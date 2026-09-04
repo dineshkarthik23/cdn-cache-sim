@@ -7,6 +7,10 @@ export default function IntroSection() {
         A cache keeps recently fetched files close by so repeat requests return quickly. When it fills,
         an eviction policy decides what to forget; the right choice keeps more requests fast.
       </p>
+      <div className="intro-memory-diagram" aria-hidden="true">
+        <div className="memory-cube"><span>CACHE MEMORY</span><i /><i /><i /><i /><i /><i /></div>
+        <div className="memory-flow"><b>REQUESTS</b><span>→ ◇ → ◇</span><strong>CACHE HIT</strong><span>→ ◇</span><em>CACHE MISS</em><span>→ ORIGIN</span></div>
+      </div>
     </section>
   );
 }

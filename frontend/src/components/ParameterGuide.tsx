@@ -13,9 +13,9 @@ interface Props {
 
 export default function ParameterGuide({ topic }: Props) {
   return (
-    <p className="parameter-guide">
+    <span className="parameter-guide">
       <span className="parameter-guide-icon" aria-hidden="true">i</span>
-      {COPY[topic]}
-    </p>
+      <span className="parameter-guide-card" role="tooltip">{COPY[topic]}</span>
+    </span>
   );
 }

@@ -6,8 +6,8 @@ import CacheVisualization from './CacheVisualization';
 import StatsPanel from './StatsPanel';
 import ComparisonView from './ComparisonView';
 import IntroSection from './IntroSection';
-import PolicyExplainer from './PolicyExplainer';
 import RequestFeed, { type RequestFeedItem } from './RequestFeed';
+import Sidebar from './Sidebar';
 
 const POLL_MS = 800;
 type Tab = 'simulator' | 'compare';
@@ -16,12 +16,14 @@ export default function Dashboard() {
   const [tab, setTab] = useState<Tab>('simulator');
   const [active, setActive] = useState(false);
   const [policy, setPolicy] = useState<Policy | null>(null);
-  const [selectedPolicy, setSelectedPolicy] = useState<Policy>('LRU');
+  const [, setSelectedPolicy] = useState<Policy>('LRU');
   const [cache, setCache] = useState<CacheState | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [requests, setRequests] = useState<RequestFeedItem[]>([]);
   const [feedHighlighted, setFeedHighlighted] = useState(false);
+  const [crtEnabled, setCrtEnabled] = useState(true);
+  const [softTheme, setSoftTheme] = useState(false);
   const feedHighlightTimer = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
@@ -79,13 +81,23 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell cyber-shell ${crtEnabled ? '' : 'crt-disabled'} ${softTheme ? 'theme-soft' : ''}`}>
+      <Sidebar tab={tab} onTabChange={setTab} />
+      <div className="app-workspace">
       <header className="app-header">
         <div className="header-inner">
           <span className="logo">CacheSphere</span>
           <span className="logo-sub">eviction policy simulator</span>
         </div>
         <div className="header-right">
+          <button
+            className="crt-toggle"
+            type="button"
+            onClick={() => setCrtEnabled(enabled => !enabled)}
+            aria-pressed={crtEnabled}
+          >
+            <span className="crt-led" /> CRT MODE&nbsp;&nbsp;{crtEnabled ? 'ON' : 'OFF'}
+          </button>
           <nav className="tab-nav">
             <button
               className={`tab-btn ${tab === 'simulator' ? 'tab-btn--active' : ''}`}
@@ -100,6 +112,7 @@ export default function Dashboard() {
               Compare
             </button>
           </nav>
+          <button className="theme-toggle" type="button" onClick={() => setSoftTheme(value => !value)} aria-pressed={softTheme} aria-label="Toggle interface contrast">◔</button>
           {active && policy && (
             <div className={`header-status header-status--${policy.toLowerCase()}`}>
               <span className="status-dot" />
@@ -120,7 +133,6 @@ export default function Dashboard() {
         <main className="simulator-page">
           <div className="simulator-explainer">
             <IntroSection />
-            <PolicyExplainer selectedPolicy={selectedPolicy} />
           </div>
           <div className="main-layout">
             <SettingsPanel
@@ -141,10 +153,10 @@ export default function Dashboard() {
                 </section>
               ) : (
                 <>
-                  <StatsPanel stats={stats} />
-                  <div className="cache-workbench">
-                    <CacheVisualization cache={cache} />
+                  <div className="live-dashboard-grid">
                     <RequestFeed requests={requests} highlighted={feedHighlighted} />
+                    <CacheVisualization cache={cache} />
+                    <StatsPanel stats={stats} />
                   </div>
                 </>
               )}
@@ -156,6 +168,7 @@ export default function Dashboard() {
           <ComparisonView />
         </main>
       )}
+      </div>
     </div>
   );
 }
