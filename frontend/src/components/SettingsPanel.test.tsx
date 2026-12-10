@@ -17,6 +17,7 @@ function renderPanel(overrides: Partial<ComponentProps<typeof SettingsPanel>> = 
     active: false,
     currentPolicy: null,
     currentCapacity: null,
+    restoreConfiguration: null,
     playbackStatus: 'idle',
     requestCursor: 0,
     requestTotal: 0,
@@ -69,7 +70,14 @@ describe('SettingsPanel workload and playback controls', () => {
 
     await waitFor(() => {
       expect(startSimulation).toHaveBeenCalledOnce();
-      expect(props.onStart).toHaveBeenCalledWith('LRU', 10, ['index.html', 'logo.png', 'index.html']);
+      expect(props.onStart).toHaveBeenCalledWith({
+        policy: 'LRU',
+        capacity: 10,
+        cacheLatencyMs: 5,
+        originLatencyMs: 150,
+        workloadMode: 'custom',
+        requestSequence: ['index.html', 'logo.png', 'index.html'],
+      });
     });
     expect(generateWorkload).toHaveBeenCalledWith({
       trafficMode: 'custom',
@@ -96,5 +104,22 @@ describe('SettingsPanel workload and playback controls', () => {
     expect(props.onStepNext).toHaveBeenCalledOnce();
     expect(props.onStepBack).toHaveBeenCalledOnce();
     expect(props.onSpeedChange).toHaveBeenCalledWith(2);
+  });
+
+  it('restores saved controls and exact custom request sequence', () => {
+    renderPanel({
+      restoreConfiguration: {
+        policy: 'FIFO',
+        capacity: 4,
+        cacheLatencyMs: 2,
+        originLatencyMs: 80,
+        workloadMode: 'custom',
+        requestSequence: ['index.html', 'logo.png'],
+      },
+    });
+
+    expect(screen.getByRole('button', { name: /FIFO/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('spinbutton', { name: /Cache capacity/ })).toHaveValue(4);
+    expect(screen.getByRole('textbox', { name: /Request keys/ })).toHaveValue('index.html\nlogo.png');
   });
 });

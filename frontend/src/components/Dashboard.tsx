@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CacheState, Policy, RequestResult, RequestTraceSummary, Stats, ChangeCacheSizeResult } from '../types';
-import { getCache, getStats, sendRequest, stepBack } from '../api/client';
-import type { SavedExperiment } from '../utils/experiments';
+import { getCache, getStats, sendRequest, startSimulation, stepBack } from '../api/client';
+import type { SavedExperiment, SavedExperimentConfiguration } from '../utils/experiments';
 import { readExperiments, writeExperiments } from '../utils/experiments';
+import { downloadFile, performanceReport, safeFilename, simulationCsv } from '../utils/exports';
 import SettingsPanel from './SettingsPanel';
 import CacheVisualization from './CacheVisualization';
 import StatsPanel from './StatsPanel';
@@ -13,6 +14,7 @@ import Sidebar, { type PageId } from './Sidebar';
 import OverviewPage from './OverviewPage';
 import LearnPage from './LearnPage';
 import SavedExperimentsPage from './SavedExperimentsPage';
+import ExperimentSaveDialog from './ExperimentSaveDialog';
 
 type Theme = 'light' | 'dark';
 type PlaybackStatus = 'idle' | 'running' | 'paused' | 'complete';
@@ -73,7 +75,10 @@ export default function Dashboard() {
   const [playbackStatus, setPlaybackStatus] = useState<PlaybackStatus>('idle');
   const [processing, setProcessing] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [runConfiguration, setRunConfiguration] = useState<SavedExperimentConfiguration | null>(null);
+  const [restoreConfiguration, setRestoreConfiguration] = useState<SavedExperimentConfiguration | null>(null);
   const [experiments, setExperiments] = useState<SavedExperiment[]>(() => readExperiments(window.localStorage));
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = window.localStorage.getItem('cachesphere-theme');
@@ -93,6 +98,14 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
+    function syncExperiments(event: StorageEvent) {
+      if (event.key === null || event.key === 'cachesphere-experiments') setExperiments(readExperiments(window.localStorage));
+    }
+    window.addEventListener('storage', syncExperiments);
+    return () => window.removeEventListener('storage', syncExperiments);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
     window.localStorage.setItem('cachesphere-theme', theme);
   }, [theme]);
@@ -105,6 +118,7 @@ export default function Dashboard() {
       setCache(nextCache);
       setStats(nextStats);
       setPolicy(nextCache.policy);
+      setRunConfiguration(current => current ? { ...current, policy: nextCache.policy, capacity: nextCache.capacity } : current);
       setLastRequest(null);
       setResizeEvent(null);
       setError(null);
@@ -157,23 +171,31 @@ export default function Dashboard() {
     return () => window.clearTimeout(timer);
   }, [playbackStatus, processRequestAt, requestCursor, speed, workloadSequence]);
 
-  function handleStart(nextPolicy: Policy, capacity: number, keys: string[]) {
+  function initializeRun(configuration: SavedExperimentConfiguration, status: PlaybackStatus) {
     setActive(true);
-    setPolicy(nextPolicy);
-    setCache({ policy: nextPolicy, capacity, items: [], evictionOrder: [] });
+    setPolicy(configuration.policy);
+    setCache({ policy: configuration.policy, capacity: configuration.capacity, items: [], evictionOrder: [] });
     setStats(emptyStats());
     setRequests([]);
     setTrend([]);
     setLastRequest(null);
     setResizeEvent(null);
-    setWorkloadSequence(keys);
+    setRunConfiguration(configuration);
+    setWorkloadSequence(configuration.requestSequence);
     setRequestCursor(0);
-    setPlaybackStatus('running');
+    setPlaybackStatus(status);
     setError(null);
+  }
+
+  function handleStart(configuration: SavedExperimentConfiguration) {
+    initializeRun(configuration, 'running');
   }
 
   function handleQueueWorkload(keys: string[]) {
     setWorkloadSequence(previous => [...previous, ...keys]);
+    setRunConfiguration(current => current
+      ? { ...current, workloadMode: 'custom', requestSequence: [...current.requestSequence, ...keys] }
+      : current);
     setPlaybackStatus(current => current === 'complete' ? 'paused' : current);
   }
 
@@ -202,6 +224,7 @@ export default function Dashboard() {
     setCache(result.cache);
     setStats(result.stats);
     setPolicy(result.cache.policy);
+    setRunConfiguration(current => current ? { ...current, policy: result.cache.policy, capacity: result.capacity } : current);
     setLastRequest(null);
     setResizeEvent({
       id: ++resizeEventSequence.current,
@@ -220,6 +243,7 @@ export default function Dashboard() {
     setPolicy(null);
     setCache(null);
     setStats(null);
+    setRunConfiguration(null);
     setRequests([]);
     setTrend([]);
     setLastRequest(null);
@@ -230,29 +254,103 @@ export default function Dashboard() {
     setError(null);
   }
 
-  function saveExperiment() {
-    if (!active || !policy || !cache || !stats) return;
-    const now = new Date();
+  function saveExperiment(title: string, description: string): boolean {
+    if (!active || !policy || !cache || !stats || !runConfiguration || stats.totalRequests === 0) return false;
+    const savedAt = new Date();
     const nextExperiment: SavedExperiment = {
-      id: `${now.getTime()}`,
-      title: `${policy} · ${stats.totalRequests} requests`,
-      savedAt: now.toISOString(),
+      id: window.crypto?.randomUUID?.() ?? `${savedAt.getTime()}-${Math.random().toString(36).slice(2)}`,
+      title,
+      description,
+      savedAt: savedAt.toISOString(),
       policy,
       capacity: cache.capacity,
       cacheItems: cache.items.length,
-      stats,
+      stats: { ...stats },
+      configuration: {
+        ...runConfiguration,
+        policy,
+        capacity: cache.capacity,
+        requestSequence: [...workloadSequence],
+      },
+      requests: [...requests],
     };
     const nextExperiments = [nextExperiment, ...experiments].slice(0, 20);
-    writeExperiments(window.localStorage, nextExperiments);
-    setExperiments(nextExperiments);
-    setNotice('Experiment snapshot saved.');
-    window.setTimeout(() => setNotice(null), 2800);
+    try {
+      writeExperiments(window.localStorage, nextExperiments);
+      setExperiments(nextExperiments);
+      setNotice('Experiment saved in this browser.');
+      window.setTimeout(() => setNotice(null), 2800);
+      return true;
+    } catch (saveError) {
+      setError(`Could not save this experiment: ${(saveError as Error).message}`);
+      return false;
+    }
   }
 
-  function removeExperiment(id: string) {
+  function removeExperiment(id: string): boolean {
     const nextExperiments = experiments.filter(experiment => experiment.id !== id);
-    writeExperiments(window.localStorage, nextExperiments);
-    setExperiments(nextExperiments);
+    try {
+      writeExperiments(window.localStorage, nextExperiments);
+      setExperiments(nextExperiments);
+      return true;
+    } catch (saveError) {
+      setError(`Could not remove this experiment: ${(saveError as Error).message}`);
+      return false;
+    }
+  }
+
+  async function rerunExperiment(experiment: SavedExperiment): Promise<boolean> {
+    const configuration = experiment.configuration;
+    if (configuration.requestSequence.length === 0) {
+      setError('This older experiment does not include a replayable request sequence.');
+      return false;
+    }
+    try {
+      await startSimulation({
+        policy: configuration.policy,
+        capacity: configuration.capacity,
+        cacheLatencyMs: configuration.cacheLatencyMs,
+        originLatencyMs: configuration.originLatencyMs,
+      });
+      setRestoreConfiguration({ ...configuration, requestSequence: [...configuration.requestSequence] });
+      initializeRun(configuration, 'paused');
+      navigate('simulator');
+      setNotice(`Loaded “${experiment.title}”. Resume playback when ready.`);
+      window.setTimeout(() => setNotice(null), 2800);
+      return true;
+    } catch (rerunError) {
+      setError(`Could not rerun this experiment: ${(rerunError as Error).message}`);
+      return false;
+    }
+  }
+
+  function requestSaveExperiment() {
+    if (active && stats?.totalRequests) setSaveDialogOpen(true);
+  }
+
+  function exportSimulationCsv() {
+    if (!runConfiguration || !stats) return;
+    downloadFile(`${safeFilename(policy ?? 'simulation')}-simulation.csv`, simulationCsv({
+      configuration: {
+        ...runConfiguration,
+        policy: policy ?? runConfiguration.policy,
+        capacity: cache?.capacity ?? runConfiguration.capacity,
+        requestSequence: workloadSequence,
+      },
+      stats,
+      requests,
+    }), 'text/csv;charset=utf-8');
+  }
+
+  function exportSimulationReport() {
+    if (!runConfiguration || !stats) return;
+    const title = `${policy ?? runConfiguration.policy} cache simulation`;
+    downloadFile(`${safeFilename(title)}-report.md`, performanceReport(title, {
+      ...runConfiguration,
+      policy: policy ?? runConfiguration.policy,
+      capacity: cache?.capacity ?? runConfiguration.capacity,
+      requestSequence: workloadSequence,
+    }, stats, requests), 'text/markdown;charset=utf-8');
   }
 
   const feedRequests: RequestFeedItem[] = requests.slice(-6).reverse().map(request => ({
@@ -291,15 +389,19 @@ export default function Dashboard() {
               active={active}
               experiments={experiments}
               onNavigate={navigate}
-              onSave={saveExperiment}
-              canSave={Boolean(active && cache && stats)}
+              onSave={requestSaveExperiment}
+              canSave={Boolean(active && cache && stats && stats.totalRequests > 0)}
             />
           )}
           <div hidden={page !== 'simulator'}>
             <div className="page-container">
               <div className="page-heading page-heading--row">
                 <div><span className="eyebrow">Live workspace</span><h1>Simulator</h1><p>Configure a cache, run a workload, and inspect its behavior as requests arrive.</p></div>
-                <button type="button" className="button button-secondary" disabled={!active || !cache || !stats} onClick={saveExperiment}>Save experiment</button>
+                <div className="page-heading-actions">
+                  <button type="button" className="button button-secondary" disabled={!active || !stats?.totalRequests} onClick={requestSaveExperiment}>Save experiment</button>
+                  <button type="button" className="button button-quiet" disabled={!runConfiguration || !stats?.totalRequests} onClick={exportSimulationCsv}>Export CSV</button>
+                  <button type="button" className="button button-quiet" disabled={!runConfiguration || !stats?.totalRequests} onClick={exportSimulationReport}>Download report</button>
+                </div>
               </div>
               <div className="simulator-layout">
                 <section className="surface-card configuration-card">
@@ -308,6 +410,7 @@ export default function Dashboard() {
                     active={active}
                     currentPolicy={policy}
                     currentCapacity={cache?.capacity ?? null}
+                    restoreConfiguration={restoreConfiguration}
                     playbackStatus={playbackStatus}
                     requestCursor={requestCursor}
                     requestTotal={workloadSequence.length}
@@ -347,7 +450,19 @@ export default function Dashboard() {
           {page === 'compare' && <ComparisonView />}
           {page === 'tracer' && <RequestTracer requests={requests} onNavigate={navigate} active={active} />}
           {page === 'learn' && <LearnPage onNavigate={navigate} />}
-          {page === 'saved' && <SavedExperimentsPage experiments={experiments} onRemove={removeExperiment} onNavigate={navigate} />}
+          {page === 'saved' && <SavedExperimentsPage
+            experiments={experiments}
+            onRemove={removeExperiment}
+            onRerun={rerunExperiment}
+            onNavigate={navigate}
+          />}
+          {saveDialogOpen && (
+            <ExperimentSaveDialog
+              suggestedTitle={`${policy ?? 'Cache'} · ${stats?.totalRequests ?? 0} requests`}
+              onClose={() => setSaveDialogOpen(false)}
+              onSave={saveExperiment}
+            />
+          )}
         </main>
       </div>
     </div>

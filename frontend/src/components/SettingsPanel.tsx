@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ChangeCacheSizeResult, Policy, WorkloadMode } from '../types';
 import { changeCacheSize, changePolicy, generateWorkload, resetSimulation, startSimulation } from '../api/client';
 import { LIMITS, parseCustomKeys, validateCustomKeys, validateInteger, validateStartSettings } from '../utils/validation';
+import type { SavedExperimentConfiguration } from '../utils/experiments';
 
 type PlaybackStatus = 'idle' | 'running' | 'paused' | 'complete';
 
@@ -18,6 +19,7 @@ interface Props {
   active: boolean;
   currentPolicy: Policy | null;
   currentCapacity: number | null;
+  restoreConfiguration: SavedExperimentConfiguration | null;
   playbackStatus: PlaybackStatus;
   requestCursor: number;
   requestTotal: number;
@@ -25,7 +27,7 @@ interface Props {
   processing: boolean;
   speed: number;
   onSpeedChange: (speed: number) => void;
-  onStart: (policy: Policy, capacity: number, keys: string[]) => void;
+  onStart: (configuration: SavedExperimentConfiguration) => void;
   onQueueWorkload: (keys: string[]) => void;
   onPause: () => void;
   onResume: () => void;
@@ -41,6 +43,7 @@ export default function SettingsPanel({
   active,
   currentPolicy,
   currentCapacity,
+  restoreConfiguration,
   playbackStatus,
   requestCursor,
   requestTotal,
@@ -83,6 +86,19 @@ export default function SettingsPanel({
   useEffect(() => {
     if (currentCapacity !== null) setLiveCapacity(currentCapacity);
   }, [currentCapacity]);
+
+  useEffect(() => {
+    if (!restoreConfiguration) return;
+    setPolicy(restoreConfiguration.policy);
+    setCapacity(restoreConfiguration.capacity);
+    setCacheLatency(restoreConfiguration.cacheLatencyMs);
+    setOriginLatency(restoreConfiguration.originLatencyMs);
+    setWorkloadMode(restoreConfiguration.workloadMode);
+    setWorkingSetSize(restoreConfiguration.workingSetSize ?? 3);
+    setBurstSize(restoreConfiguration.burstSize ?? 5);
+    setBatchSize(Math.max(LIMITS.batch.min, Math.min(LIMITS.batch.max, restoreConfiguration.requestSequence.length || 20)));
+    setCustomSequence(restoreConfiguration.workloadMode === 'custom' ? restoreConfiguration.requestSequence.join('\n') : '');
+  }, [restoreConfiguration]);
 
   function validateWorkload() {
     const nextErrors: Record<string, string> = {};
@@ -133,7 +149,16 @@ export default function SettingsPanel({
       });
       setLivePolicy(policy);
       setLiveCapacity(capacity);
-      onStart(policy, capacity, workload.keys);
+      onStart({
+        policy,
+        capacity,
+        cacheLatencyMs: cacheLatency,
+        originLatencyMs: originLatency,
+        workloadMode,
+        ...((workloadMode === 'repeating' || workloadMode === 'burst') ? { workingSetSize } : {}),
+        ...(workloadMode === 'burst' ? { burstSize } : {}),
+        requestSequence: workload.keys,
+      });
     } catch (error) {
       onError((error as Error).message);
     } finally {

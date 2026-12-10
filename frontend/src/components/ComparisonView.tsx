@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { runComparison } from '../api/client';
 import type { ComparePolicyResult, WorkloadMode } from '../types';
 import { LIMITS, parseCustomKeys, validateCustomKeys, validateInteger } from '../utils/validation';
+import { benchmarkCsv, benchmarkReport, downloadFile, safeFilename } from '../utils/exports';
 
 const WORKLOAD_DESCRIPTIONS: Record<WorkloadMode, string> = {
   uniform: 'All keys have an equal chance of appearing.',
@@ -76,6 +77,7 @@ export default function ComparisonView() {
   const [results, setResults] = useState<ComparePolicyResult[] | null>(null);
   const [resultMode, setResultMode] = useState<WorkloadMode | null>(null);
   const [resultCount, setResultCount] = useState(0);
+  const [resultCapacity, setResultCapacity] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -123,6 +125,7 @@ export default function ComparisonView() {
       setResults(result.results);
       setResultMode(result.trafficMode);
       setResultCount(result.requestCount);
+      setResultCapacity(capacity);
     } catch (comparisonError) {
       setError((comparisonError as Error).message);
     } finally {
@@ -133,6 +136,26 @@ export default function ComparisonView() {
   const takeaway = results && resultMode ? comparisonTakeaway(results, resultMode, resultCount) : null;
   const hitWinners = results ? policyWinners(results, result => result.hitRatio, true) : [];
   const latencyWinners = results ? policyWinners(results, result => result.averageLatencyMs, false) : [];
+
+  function exportBenchmarkCsv() {
+    if (!results || !resultMode) return;
+    downloadFile(`${safeFilename(resultMode)}-benchmark.csv`, benchmarkCsv({
+      workloadMode: resultMode,
+      requestCount: resultCount,
+      capacity: resultCapacity,
+      results,
+    }), 'text/csv;charset=utf-8');
+  }
+
+  function exportBenchmarkReport() {
+    if (!results || !resultMode) return;
+    downloadFile(`${safeFilename(resultMode)}-benchmark-report.md`, benchmarkReport({
+      workloadMode: resultMode,
+      requestCount: resultCount,
+      capacity: resultCapacity,
+      results,
+    }), 'text/markdown;charset=utf-8');
+  }
 
   return (
     <div className="page-container compare-page">
@@ -210,7 +233,14 @@ export default function ComparisonView() {
         {loading && <div className="loading-state" role="status">Replaying one sequence in three isolated caches…</div>}
         {results && (
           <>
-            <div className="section-title compare-results-title"><div><span className="section-index">02</span><h2>Performance results</h2></div><span className="section-caption">{resultCount} requests · {resultMode}</span></div>
+            <div className="section-title compare-results-title">
+              <div><span className="section-index">02</span><h2>Performance results</h2></div>
+              <span className="section-caption">{resultCount} requests · {resultMode}</span>
+              <div className="compare-result-actions">
+                <button type="button" className="button button-quiet" onClick={exportBenchmarkCsv}>Export CSV</button>
+                <button type="button" className="button button-quiet" onClick={exportBenchmarkReport}>Download report</button>
+              </div>
+            </div>
             <MetricComparison results={results} />
             <div className="compare-screen-grid">
               {results.map(result => (
