@@ -204,3 +204,55 @@ func TestLFU_Capacity(t *testing.T) {
 		t.Fatalf("expected Capacity=7, got %d", c.Capacity())
 	}
 }
+
+func TestLFU_ResizePreservesFrequency(t *testing.T) {
+	c := NewLFU(3)
+	c.Put("a", newAsset("a"))
+	c.Put("b", newAsset("b"))
+	c.Put("c", newAsset("c"))
+	c.Get("b")
+	c.Get("b")
+	c.Get("c")
+
+	evicted := c.Resize(2)
+	if len(evicted) != 1 || evicted[0] != "a" {
+		t.Fatalf("expected least-frequent a to be evicted, got %v", evicted)
+	}
+	if _, hit := c.Get("b"); !hit {
+		t.Fatal("b should retain its frequency and survive resize")
+	}
+	if _, hit := c.Get("c"); !hit {
+		t.Fatal("c should retain its frequency and survive resize")
+	}
+}
+
+func TestLFU_ResizeInvalidCapacityIsNoOp(t *testing.T) {
+	c := NewLFU(3)
+	c.Put("a", newAsset("a"))
+	if evicted := c.Resize(-1); len(evicted) != 0 {
+		t.Fatalf("invalid resize returned evictions: %v", evicted)
+	}
+	if c.Len() != 1 || c.Capacity() != 3 {
+		t.Fatalf("invalid resize changed cache: len=%d capacity=%d", c.Len(), c.Capacity())
+	}
+}
+
+func TestLFU_MinFreqRecomputedAfterBucketEviction(t *testing.T) {
+	c := NewLFU(2)
+	c.Put("a", newAsset("a"))
+	c.Put("b", newAsset("b"))
+	c.Get("b")
+
+	c.Put("c", newAsset("c"))
+	if c.Len() != 2 {
+		t.Fatalf("expected capacity 2 after eviction, got %d", c.Len())
+	}
+	if _, hit := c.Get("b"); !hit {
+		t.Fatal("b should remain after a is evicted")
+	}
+
+	c.Put("d", newAsset("d"))
+	if c.Len() != 2 {
+		t.Fatalf("expected capacity 2 after subsequent eviction, got %d", c.Len())
+	}
+}

@@ -198,3 +198,38 @@ func TestFIFO_Capacity(t *testing.T) {
 		t.Fatalf("expected Capacity=6, got %d", c.Capacity())
 	}
 }
+
+func TestFIFO_ResizePreservesInsertionOrder(t *testing.T) {
+	c := NewFIFO(3)
+	c.Put("a", newAsset("a"))
+	c.Put("b", newAsset("b"))
+	c.Put("c", newAsset("c"))
+	c.Get("a")
+
+	evicted := c.Resize(2)
+	if len(evicted) != 1 || evicted[0] != "a" {
+		t.Fatalf("expected oldest a to be evicted, got %v", evicted)
+	}
+	if _, hit := c.Get("b"); !hit {
+		t.Fatal("b should survive resize")
+	}
+	if _, hit := c.Get("c"); !hit {
+		t.Fatal("c should survive resize")
+	}
+
+	key, ok := c.Evict()
+	if !ok || key != "b" {
+		t.Fatalf("expected FIFO order b then c, got evicted=%q ok=%v", key, ok)
+	}
+}
+
+func TestFIFO_ResizeInvalidCapacityIsNoOp(t *testing.T) {
+	c := NewFIFO(3)
+	c.Put("a", newAsset("a"))
+	if evicted := c.Resize(0); len(evicted) != 0 {
+		t.Fatalf("invalid resize returned evictions: %v", evicted)
+	}
+	if c.Len() != 1 || c.Capacity() != 3 {
+		t.Fatalf("invalid resize changed cache: len=%d capacity=%d", c.Len(), c.Capacity())
+	}
+}

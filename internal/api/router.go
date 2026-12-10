@@ -15,6 +15,9 @@ func NewRouter(state *SimulationState) http.Handler {
 	mux.HandleFunc("POST /changeCacheSize", h.handleChangeCacheSize)
 
 	mux.HandleFunc("POST /compare", h.handleCompare)
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
 
 	return corsMiddleware(mux)
 }

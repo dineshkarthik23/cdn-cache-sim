@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"sort"
 	"sync"
 
 	"github.com/dineshkarthik23/cdn-cache-sim/internal/cache"
@@ -139,8 +140,14 @@ func (s *SimulationState) CacheSnapshot() (*CacheSnapshot, error) {
 		return nil, ErrNotStarted
 	}
 	items := make([]CacheItem, 0, len(s.items))
-	for k, info := range s.items {
-		items = append(items, CacheItem{Key: k, HitCount: info.hitCount})
+	keys := make([]string, 0, len(s.items))
+	for key := range s.items {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		info := s.items[key]
+		items = append(items, CacheItem{Key: key, HitCount: info.hitCount})
 	}
 	return &CacheSnapshot{
 		Policy:   s.policy,
@@ -222,26 +229,11 @@ func (s *SimulationState) ChangeCacheSize(capacity int) (int, error) {
 		return 0, ErrNotStarted
 	}
 
-	evictions := 0
-
-	for s.cache.Len() > capacity {
-		evictedKey, evicted := s.cache.Evict()
-		if !evicted {
-			break
-		}
+	evictedKeys := s.cache.Resize(capacity)
+	for _, key := range evictedKeys {
+		delete(s.items, key)
 		s.totalEvictions++
-		delete(s.items, evictedKey)
-		evictions++
 	}
-
-	newCache, err := newCacheForPolicy(s.policy, capacity)
-	if err != nil {
-		return evictions, err
-	}
-	for key, info := range s.items {
-		newCache.Put(key, info.asset)
-	}
-	s.cache = newCache
 	s.capacity = capacity
-	return evictions, nil
+	return len(evictedKeys), nil
 }

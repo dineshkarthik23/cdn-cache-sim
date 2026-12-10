@@ -144,7 +144,21 @@ func (c *lfuCache) evictLFU() (string, bool) {
 	}
 	delete(c.items, lru.key)
 	c.stats.Evictions++
+	c.updateMinFreqAfterEviction()
 	return lru.key, true
+}
+
+func (c *lfuCache) updateMinFreqAfterEviction() {
+	if len(c.items) == 0 {
+		c.minFreq = 0
+		return
+	}
+	c.minFreq = 0
+	for freq := range c.buckets {
+		if c.minFreq == 0 || freq < c.minFreq {
+			c.minFreq = freq
+		}
+	}
 }
 
 func (c *lfuCache) Evict() (string, bool) {
@@ -179,5 +193,27 @@ func (c *lfuCache) Len() int {
 }
 
 func (c *lfuCache) Capacity() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.capacity
+}
+
+func (c *lfuCache) Resize(capacity int) []string {
+	if capacity <= 0 {
+		return nil
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	evictedKeys := make([]string, 0)
+	for len(c.items) > capacity {
+		if key, evicted := c.evictLFU(); evicted {
+			evictedKeys = append(evictedKeys, key)
+		} else {
+			break
+		}
+	}
+	c.capacity = capacity
+	return evictedKeys
 }

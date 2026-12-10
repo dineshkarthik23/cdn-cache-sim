@@ -616,3 +616,171 @@ func TestAPI_Start_Reinit(t *testing.T) {
 		t.Errorf("cache items after re-/start: want 0, got %d", len(items))
 	}
 }
+
+func TestAPI_Health(t *testing.T) {
+	srv := newTestServer(t)
+	resp := getJSON(t, srv.URL+"/health")
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 health status, got %d", resp.StatusCode)
+	}
+	body := decodeBody(t, resp)
+	if body["status"] != "ok" {
+		t.Fatalf("health status: want ok, got %v", body["status"])
+	}
+}
+
+func TestAPI_Cache_ItemsAreSorted(t *testing.T) {
+	srv := newTestServer(t)
+	start(t, srv, "LRU", 5, 0, 0)
+	for _, key := range []string{"zeta", "alpha", "middle", "beta"} {
+		request(t, srv, key)
+	}
+
+	body := decodeBody(t, getJSON(t, srv.URL+"/cache"))
+	items := body["items"].([]interface{})
+	keys := make([]string, 0, len(items))
+	for _, raw := range items {
+		keys = append(keys, raw.(map[string]any)["key"].(string))
+	}
+	want := []string{"alpha", "beta", "middle", "zeta"}
+	if fmt.Sprint(keys) != fmt.Sprint(want) {
+		t.Fatalf("cache keys not deterministically sorted: got %v want %v", keys, want)
+	}
+}
+
+func TestAPI_Start_ValidatesCapacityMaximum(t *testing.T) {
+	srv := newTestServer(t)
+	resp := postJSON(t, srv.URL+"/start", map[string]any{
+		"policy": "LRU", "capacity": api.MaxCapacity + 1, "cacheLatencyMs": 0, "originLatencyMs": 0,
+	})
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for excessive capacity, got %d", resp.StatusCode)
+	}
+	body := decodeBody(t, resp)
+	if body["code"] != "invalid_capacity" {
+		t.Fatalf("expected invalid_capacity code, got %v", body["code"])
+	}
+}
+
+func TestAPI_Request_ValidatesKeyAndSize(t *testing.T) {
+	srv := newTestServer(t)
+	start(t, srv, "LRU", 5, 0, 0)
+
+	tests := []struct {
+		name string
+		body map[string]any
+		code string
+	}{
+		{"empty key", map[string]any{"key": ""}, "invalid_key"},
+		{"whitespace key", map[string]any{"key": "   "}, "invalid_key"},
+		{"control character key", map[string]any{"key": "bad\x00key"}, "invalid_key"},
+		{"oversized key", map[string]any{"key": bytes.Repeat([]byte("k"), api.MaxKeyLength+1)}, "invalid_key"},
+		{"zero size", map[string]any{"key": "a", "size": 0}, "invalid_size"},
+		{"negative size", map[string]any{"key": "a", "size": -1}, "invalid_size"},
+		{"oversized asset", map[string]any{"key": "a", "size": api.MaxAssetSize + 1}, "invalid_size"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := postJSON(t, srv.URL+"/request", tt.body)
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d", resp.StatusCode)
+			}
+			body := decodeBody(t, resp)
+			if body["code"] != tt.code {
+				t.Fatalf("expected code %s, got %v", tt.code, body["code"])
+			}
+		})
+	}
+}
+
+func TestAPI_Start_ValidatesLatency(t *testing.T) {
+	srv := newTestServer(t)
+	cases := []map[string]any{
+		{"policy": "LRU", "capacity": 5, "cacheLatencyMs": -1, "originLatencyMs": 0},
+		{"policy": "LRU", "capacity": 5, "cacheLatencyMs": 0, "originLatencyMs": -1},
+		{"policy": "LRU", "capacity": 5, "cacheLatencyMs": api.MaxLatencyMs + 1, "originLatencyMs": 0},
+	}
+	for _, body := range cases {
+		resp := postJSON(t, srv.URL+"/start", body)
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("expected 400 for invalid latency, got %d", resp.StatusCode)
+		}
+		decoded := decodeBody(t, resp)
+		if decoded["code"] != "invalid_latency" {
+			t.Fatalf("expected invalid_latency, got %v", decoded["code"])
+		}
+	}
+}
+
+func TestAPI_Request_RejectsUnknownFieldsAndTrailingJSON(t *testing.T) {
+	srv := newTestServer(t)
+	start(t, srv, "LRU", 5, 0, 0)
+
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/request",
+		bytes.NewReader([]byte(`{"key":"a","unknown":true}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusBadRequest {
+		resp.Body.Close()
+		t.Fatalf("unknown field: expected 400, got %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	req, err = http.NewRequest(http.MethodPost, srv.URL+"/request",
+		bytes.NewReader([]byte(`{"key":"a"} {}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("trailing JSON: expected 400, got %d", resp.StatusCode)
+	}
+}
+
+func TestAPI_ChangeCacheSize_ValidatesLimits(t *testing.T) {
+	srv := newTestServer(t)
+	start(t, srv, "LRU", 5, 0, 0)
+	for _, capacity := range []int{0, -1, api.MaxCapacity + 1} {
+		resp := postJSON(t, srv.URL+"/changeCacheSize", map[string]any{"capacity": capacity})
+		if resp.StatusCode != http.StatusBadRequest {
+			resp.Body.Close()
+			t.Fatalf("capacity %d: expected 400, got %d", capacity, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+}
+
+func TestAPI_ResizeLRUPreservesRecency(t *testing.T) {
+	srv := newTestServer(t)
+	start(t, srv, "LRU", 3, 0, 0)
+	request(t, srv, "a")
+	request(t, srv, "b")
+	request(t, srv, "c")
+	request(t, srv, "a")
+
+	resp := postJSON(t, srv.URL+"/changeCacheSize", map[string]any{"capacity": 2})
+	body := decodeBody(t, resp)
+	if body["evictions"] != float64(1) {
+		t.Fatalf("evictions: want 1, got %v", body["evictions"])
+	}
+
+	if request(t, srv, "b")["hit"] != false {
+		t.Fatal("b should be evicted before less-recent c")
+	}
+}

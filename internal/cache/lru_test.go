@@ -183,3 +183,42 @@ func TestLRU_Capacity(t *testing.T) {
 		t.Fatalf("expected Capacity=5, got %d", c.Capacity())
 	}
 }
+
+func TestLRU_ResizePreservesRecency(t *testing.T) {
+	c := NewLRU(3)
+	c.Put("a", newAsset("a"))
+	c.Put("b", newAsset("b"))
+	c.Put("c", newAsset("c"))
+	c.Get("a")
+
+	evicted := c.Resize(2)
+	if len(evicted) != 1 || evicted[0] != "b" {
+		t.Fatalf("expected b to be evicted, got %v", evicted)
+	}
+	if c.Len() != 2 {
+		t.Fatalf("expected Len=2 after resize, got %d", c.Len())
+	}
+	if _, hit := c.Get("a"); !hit {
+		t.Fatal("recently used a should survive resize")
+	}
+	if _, hit := c.Get("c"); !hit {
+		t.Fatal("c should survive resize")
+	}
+
+	c.Put("d", newAsset("d"))
+	c.Put("e", newAsset("e"))
+	if c.Len() != 2 {
+		t.Fatalf("resize grow then fill should respect capacity, got %d", c.Len())
+	}
+}
+
+func TestLRU_ResizeInvalidCapacityIsNoOp(t *testing.T) {
+	c := NewLRU(3)
+	c.Put("a", newAsset("a"))
+	if evicted := c.Resize(0); len(evicted) != 0 {
+		t.Fatalf("invalid resize returned evictions: %v", evicted)
+	}
+	if c.Len() != 1 || c.Capacity() != 3 {
+		t.Fatalf("invalid resize changed cache: len=%d capacity=%d", c.Len(), c.Capacity())
+	}
+}

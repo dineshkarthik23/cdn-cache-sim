@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.com/dineshkarthik23/cdn-cache-sim/internal/cache"
@@ -24,20 +23,32 @@ func (h *Handler) handleCompare(w http.ResponseWriter, r *http.Request) {
 		CacheLatencyMs  int    `json:"cacheLatencyMs"`
 		OriginLatencyMs int    `json:"originLatencyMs"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+	if err := decodeJSON(r, &req); err != nil {
+		writeCodedError(w, http.StatusBadRequest, "invalid_json", "invalid JSON: "+err.Error())
 		return
 	}
 	if req.TrafficMode != "skewed" && req.TrafficMode != "uniform" {
-		writeError(w, http.StatusBadRequest, "trafficMode must be 'skewed' or 'uniform'")
+		writeCodedError(w, http.StatusBadRequest, "invalid_traffic_mode", "trafficMode must be 'skewed' or 'uniform'")
 		return
 	}
 	if req.RequestCount <= 0 {
-		writeError(w, http.StatusBadRequest, "requestCount must be > 0")
+		writeCodedError(w, http.StatusBadRequest, "invalid_request_count", "requestCount must be > 0")
 		return
 	}
-	if req.Capacity <= 0 {
-		writeError(w, http.StatusBadRequest, "capacity must be > 0")
+	if req.RequestCount > MaxCompareRequests {
+		writeCodedError(w, http.StatusBadRequest, "invalid_request_count", "requestCount must be <= 10000")
+		return
+	}
+	if msg := validateCapacity(req.Capacity); msg != "" {
+		writeCodedError(w, http.StatusBadRequest, "invalid_capacity", msg)
+		return
+	}
+	if msg := validateLatency(req.CacheLatencyMs); msg != "" {
+		writeCodedError(w, http.StatusBadRequest, "invalid_latency", "cache latency: "+msg)
+		return
+	}
+	if msg := validateLatency(req.OriginLatencyMs); msg != "" {
+		writeCodedError(w, http.StatusBadRequest, "invalid_latency", "origin latency: "+msg)
 		return
 	}
 
@@ -52,7 +63,7 @@ func (h *Handler) handleCompare(w http.ResponseWriter, r *http.Request) {
 	for _, policy := range policies {
 		c, err := newCacheForPolicy(policy, req.Capacity)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "create cache: "+err.Error())
+			writeCodedError(w, http.StatusInternalServerError, "internal_error", "create cache: "+err.Error())
 			return
 		}
 

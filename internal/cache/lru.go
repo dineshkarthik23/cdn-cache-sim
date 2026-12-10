@@ -123,6 +123,27 @@ func (c *lruCache) Len() int {
 }
 
 func (c *lruCache) Capacity() int {
-
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.capacity
+}
+
+func (c *lruCache) Resize(capacity int) []string {
+	if capacity <= 0 {
+		return nil
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	evictedKeys := make([]string, 0)
+	for len(c.items) > capacity {
+		if key, evicted := c.evictLRU(); evicted {
+			evictedKeys = append(evictedKeys, key)
+		} else {
+			break
+		}
+	}
+	c.capacity = capacity
+	return evictedKeys
 }

@@ -15,6 +15,8 @@ type Cache interface {
 
 	Evict() (evictedKey string, evicted bool)
 
+	Resize(capacity int) []string
+
 	Stats() CacheStats
 
 	Reset()

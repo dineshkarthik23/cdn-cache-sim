@@ -108,5 +108,27 @@ func (c *fifoCache) Len() int {
 }
 
 func (c *fifoCache) Capacity() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.capacity
+}
+
+func (c *fifoCache) Resize(capacity int) []string {
+	if capacity <= 0 {
+		return nil
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	evictedKeys := make([]string, 0)
+	for len(c.items) > capacity {
+		if key, evicted := c.evictHead(); evicted {
+			evictedKeys = append(evictedKeys, key)
+		} else {
+			break
+		}
+	}
+	c.capacity = capacity
+	return evictedKeys
 }

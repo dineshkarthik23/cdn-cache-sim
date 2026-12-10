@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"net/http"
 	"testing"
+
+	"github.com/dineshkarthik23/cdn-cache-sim/internal/api"
 )
 
 func TestCompare_ValidSkewed(t *testing.T) {
@@ -206,5 +208,68 @@ func TestCompare_MalformedJSON(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("expected 400 for malformed JSON, got %d", resp.StatusCode)
+	}
+}
+
+func TestCompare_RequestCountLimit(t *testing.T) {
+	srv := newTestServer(t)
+	resp := postJSON(t, srv.URL+"/compare", map[string]any{
+		"trafficMode": "skewed", "requestCount": api.MaxCompareRequests + 1, "capacity": 5,
+	})
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for excessive request count, got %d", resp.StatusCode)
+	}
+	body := decodeBody(t, resp)
+	if body["code"] != "invalid_request_count" {
+		t.Fatalf("expected invalid_request_count code, got %v", body["code"])
+	}
+}
+
+func TestCompare_CapacityLimit(t *testing.T) {
+	srv := newTestServer(t)
+	resp := postJSON(t, srv.URL+"/compare", map[string]any{
+		"trafficMode": "uniform", "requestCount": 100, "capacity": api.MaxCapacity + 1,
+	})
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for excessive capacity, got %d", resp.StatusCode)
+	}
+	body := decodeBody(t, resp)
+	if body["code"] != "invalid_capacity" {
+		t.Fatalf("expected invalid_capacity code, got %v", body["code"])
+	}
+}
+
+func TestCompare_RejectsInvalidLatency(t *testing.T) {
+	srv := newTestServer(t)
+	for _, latency := range []int{-1, api.MaxLatencyMs + 1} {
+		resp := postJSON(t, srv.URL+"/compare", map[string]any{
+			"trafficMode": "uniform", "requestCount": 100, "capacity": 5,
+			"cacheLatencyMs": latency,
+		})
+		if resp.StatusCode != http.StatusBadRequest {
+			resp.Body.Close()
+			t.Fatalf("latency %d: expected 400, got %d", latency, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+}
+
+func TestCompare_RejectsUnknownFields(t *testing.T) {
+	srv := newTestServer(t)
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/compare",
+		bytes.NewReader([]byte(`{"trafficMode":"uniform","requestCount":100,"capacity":5,"unknown":true}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for unknown field, got %d", resp.StatusCode)
 	}
 }
