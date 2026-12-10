@@ -174,6 +174,115 @@ func TestAPI_Request_MissThenHit(t *testing.T) {
 	}
 }
 
+func TestAPI_RequestReturnsAuthoritativeSnapshotsAndEvictionReason(t *testing.T) {
+	srv := newTestServer(t)
+	start(t, srv, "FIFO", 2, 0, 0)
+	request(t, srv, "a")
+	request(t, srv, "b")
+
+	result := request(t, srv, "c")
+	if result["evictedKey"] != "a" {
+		t.Fatalf("evictedKey = %v, want a", result["evictedKey"])
+	}
+	if result["evictionReason"] == "" {
+		t.Fatal("expected a policy-specific eviction explanation")
+	}
+	before := result["beforeCache"].(map[string]any)["items"].([]any)
+	after := result["afterCache"].(map[string]any)["items"].([]any)
+	if len(before) != 2 || len(after) != 2 {
+		t.Fatalf("expected full before/after snapshots, got %d and %d items", len(before), len(after))
+	}
+	if result["stats"].(map[string]any)["totalRequests"] != float64(3) {
+		t.Fatalf("request response did not include current aggregate stats: %v", result["stats"])
+	}
+	order := result["afterCache"].(map[string]any)["evictionOrder"].([]any)
+	if len(order) != 2 || order[0] != "b" || order[1] != "c" {
+		t.Fatalf("FIFO eviction order = %v, want [b c]", order)
+	}
+}
+
+func TestAPI_HistoryDetailAndStepBackRestoreState(t *testing.T) {
+	srv := newTestServer(t)
+	start(t, srv, "LRU", 2, 0, 0)
+	for _, key := range []string{"a", "b", "a", "c"} {
+		request(t, srv, key)
+	}
+
+	history := decodeBody(t, getJSON(t, srv.URL+"/history"))
+	if history["total"] != float64(4) {
+		t.Fatalf("history total = %v, want 4", history["total"])
+	}
+	detail := decodeBody(t, getJSON(t, srv.URL+"/history/4"))
+	if detail["key"] != "c" || detail["evictedKey"] != "b" {
+		t.Fatalf("unexpected fourth request detail: %v", detail)
+	}
+	if len(detail["beforeCache"].(map[string]any)["items"].([]any)) != 2 {
+		t.Fatal("history detail did not include the cache before the request")
+	}
+
+	back := decodeBody(t, postJSON(t, srv.URL+"/stepBack", nil))
+	stats := back["stats"].(map[string]any)
+	if stats["totalRequests"] != float64(3) {
+		t.Fatalf("totalRequests after step back = %v, want 3", stats["totalRequests"])
+	}
+	cacheItems := back["cache"].(map[string]any)["items"].([]any)
+	if len(cacheItems) != 2 {
+		t.Fatalf("cache after step back has %d items, want 2", len(cacheItems))
+	}
+	keys := map[string]bool{}
+	for _, item := range cacheItems {
+		keys[item.(map[string]any)["key"].(string)] = true
+	}
+	if !keys["a"] || !keys["b"] {
+		t.Fatalf("step back restored incorrect cache: %v", keys)
+	}
+
+	history = decodeBody(t, getJSON(t, srv.URL+"/history"))
+	if history["total"] != float64(3) {
+		t.Fatalf("history after step back = %v entries, want 3", history["total"])
+	}
+	replayed := request(t, srv, "c")
+	if replayed["sequence"] != float64(4) || replayed["evictedKey"] != "b" {
+		t.Fatalf("replayed request diverged from original: %v", replayed)
+	}
+}
+
+func TestAPI_StepBackWithoutRequestsReturnsConflict(t *testing.T) {
+	srv := newTestServer(t)
+	start(t, srv, "LRU", 2, 0, 0)
+	resp := postJSON(t, srv.URL+"/stepBack", nil)
+	body := decodeBody(t, resp)
+	if resp.StatusCode != http.StatusConflict || body["code"] != "no_previous_request" {
+		t.Fatalf("expected no_previous_request conflict, got %d: %v", resp.StatusCode, body)
+	}
+}
+
+func TestAPI_GenerateWorkload(t *testing.T) {
+	srv := newTestServer(t)
+	resp := postJSON(t, srv.URL+"/workload", map[string]any{
+		"trafficMode": "sequential", "requestCount": 3,
+	})
+	body := decodeBody(t, resp)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %v", resp.StatusCode, body)
+	}
+	keys := body["keys"].([]any)
+	if keys[0] != "asset-00001" || keys[2] != "asset-00003" {
+		t.Fatalf("unexpected sequential workload: %v", keys)
+	}
+}
+
+func TestAPI_GenerateWorkloadRejectsInvalidCustomKeys(t *testing.T) {
+	srv := newTestServer(t)
+	resp := postJSON(t, srv.URL+"/workload", map[string]any{
+		"trafficMode": "custom", "requestCount": 2, "keys": []string{"valid", ""},
+	})
+	body := decodeBody(t, resp)
+	if resp.StatusCode != http.StatusBadRequest || body["code"] != "invalid_workload" {
+		t.Fatalf("expected invalid workload response, got %d: %v", resp.StatusCode, body)
+	}
+}
+
 func TestAPI_Request_LatencyReflectsConfig(t *testing.T) {
 	srv := newTestServer(t)
 
@@ -457,6 +566,10 @@ func TestAPI_ChangeCacheSize_ShrinkEvictsCorrectCount(t *testing.T) {
 	}
 	if body["capacity"] != float64(3) {
 		t.Errorf("capacity: want 3, got %v", body["capacity"])
+	}
+	evictedKeys := body["evictedKeys"].([]any)
+	if len(evictedKeys) != 2 || evictedKeys[0] != "a" || evictedKeys[1] != "b" {
+		t.Errorf("FIFO resize evicted %v, want [a b]", evictedKeys)
 	}
 
 	cacheResp := getJSON(t, srv.URL+"/cache")

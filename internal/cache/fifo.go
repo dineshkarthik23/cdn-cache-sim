@@ -113,6 +113,16 @@ func (c *fifoCache) Capacity() int {
 	return c.capacity
 }
 
+func (c *fifoCache) EvictionOrder() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	keys := make([]string, 0, len(c.items))
+	for node := c.head; node != nil; node = node.next {
+		keys = append(keys, node.key)
+	}
+	return keys
+}
+
 func (c *fifoCache) Resize(capacity int) []string {
 	if capacity <= 0 {
 		return nil

@@ -24,4 +24,6 @@ type Cache interface {
 	Len() int
 
 	Capacity() int
+
+	EvictionOrder() []string
 }

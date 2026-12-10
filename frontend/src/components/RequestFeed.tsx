@@ -1,6 +1,6 @@
-import type { RequestResult } from '../types';
+import type { RequestTraceSummary } from '../types';
 
-export interface RequestFeedItem extends RequestResult {
+export interface RequestFeedItem extends RequestTraceSummary {
   id: number;
 }
 
@@ -11,7 +11,7 @@ interface Props {
 export default function RequestFeed({ requests }: Props) {
   return (
     <section className="panel request-feed" aria-label="Recent requests">
-      <div className="panel-heading"><div><span>Recent requests</span><small>Newest first · buffer 10</small></div></div>
+      <div className="panel-heading"><div><span>Recent requests</span><small>Newest first · current run</small></div></div>
       {requests.length === 0 ? (
         <div className="empty-state compact"><strong>Awaiting requests</strong><p>Send a batch to begin.</p></div>
       ) : (

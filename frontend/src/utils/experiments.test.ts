@@ -13,6 +13,7 @@ const sample: SavedExperiment = {
     hits: 12,
     misses: 8,
     hitRatio: 0.6,
+    missRatio: 0.4,
     evictions: 2,
     averageLatencyMs: 16,
   },
@@ -31,6 +32,16 @@ describe('saved experiments', () => {
     storage.setItem('cachesphere-experiments', JSON.stringify([sample, { policy: 'RANDOM' }, null]));
 
     expect(readExperiments(storage)).toEqual([sample]);
+  });
+
+  it('fills in the miss ratio for saved snapshots from earlier versions', () => {
+    const storage = window.localStorage;
+    const legacy = structuredClone(sample);
+    const legacyStats = { ...legacy.stats } as Partial<typeof legacy.stats>;
+    delete legacyStats.missRatio;
+    storage.setItem('cachesphere-experiments', JSON.stringify([{ ...legacy, stats: legacyStats }]));
+
+    expect(readExperiments(storage)[0]?.stats.missRatio).toBe(0.4);
   });
 
   it('returns an empty list when stored JSON is invalid', () => {

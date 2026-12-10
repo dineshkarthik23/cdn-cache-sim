@@ -1,6 +1,9 @@
 package cache
 
-import "sync"
+import (
+	"sort"
+	"sync"
+)
 
 type lfuNode struct {
 	key    string
@@ -196,6 +199,24 @@ func (c *lfuCache) Capacity() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.capacity
+}
+
+func (c *lfuCache) EvictionOrder() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	frequencies := make([]int, 0, len(c.buckets))
+	for frequency := range c.buckets {
+		frequencies = append(frequencies, frequency)
+	}
+	sort.Ints(frequencies)
+	keys := make([]string, 0, len(c.items))
+	for _, frequency := range frequencies {
+		bucket := c.buckets[frequency]
+		for node := bucket.tail.prev; node != bucket.head; node = node.prev {
+			keys = append(keys, node.key)
+		}
+	}
+	return keys
 }
 
 func (c *lfuCache) Resize(capacity int) []string {

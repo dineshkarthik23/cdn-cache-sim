@@ -36,7 +36,7 @@ func run(config ServerConfig) error {
 	}
 
 	log.Printf("CacheSphere API server listening on %s", config.Addr)
-	log.Printf("Endpoints: POST /start  POST /request  GET /cache  GET /stats  POST /reset  POST /changePolicy  POST /changeCacheSize")
+	log.Printf("Endpoints: POST /start  POST /request  GET /cache  GET /stats  POST /reset  POST /changePolicy  POST /changeCacheSize  POST /stepBack  GET /history  GET /history/{sequence}  POST /workload  POST /compare")
 	log.Printf("Health endpoint: GET /health")
 
 	shutdownContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -5,6 +5,10 @@ import type {
   Stats,
   Policy,
   ChangeCacheSizeResult,
+  RequestHistory,
+  StepBackResult,
+  WorkloadRequest,
+  WorkloadResult,
 } from '../types';
 
 const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim();
@@ -73,6 +77,25 @@ export function sendRequest(key: string, size = 1024) {
   return apiFetch<RequestResult>('/request', {
     method: 'POST',
     body: JSON.stringify({ key, size }),
+  });
+}
+
+export function stepBack() {
+  return apiFetch<StepBackResult>('/stepBack', { method: 'POST' });
+}
+
+export function getHistory() {
+  return apiFetch<RequestHistory>('/history');
+}
+
+export function getHistoryDetail(sequence: number) {
+  return apiFetch<RequestResult>(`/history/${encodeURIComponent(sequence)}`);
+}
+
+export function generateWorkload(req: WorkloadRequest) {
+  return apiFetch<WorkloadResult>('/workload', {
+    method: 'POST',
+    body: JSON.stringify(req),
   });
 }
 

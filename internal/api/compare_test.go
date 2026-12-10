@@ -82,6 +82,37 @@ func TestCompare_ValidUniform(t *testing.T) {
 	}
 }
 
+func TestCompare_CustomSequenceUsesSameWorkloadAndReportsLatency(t *testing.T) {
+	srv := newTestServer(t)
+	resp := postJSON(t, srv.URL+"/compare", map[string]any{
+		"trafficMode":     "custom",
+		"requestCount":    5,
+		"capacity":        2,
+		"cacheLatencyMs":  0,
+		"originLatencyMs": 7,
+		"keys":            []string{"a", "b", "a", "c", "a"},
+	})
+	body := decodeBody(t, resp)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %v", resp.StatusCode, body)
+	}
+	results := body["results"].([]any)
+	byPolicy := make(map[string]map[string]any, len(results))
+	for _, raw := range results {
+		result := raw.(map[string]any)
+		byPolicy[result["policy"].(string)] = result
+		if result["missRatio"] == nil || result["averageLatencyMs"] == nil {
+			t.Fatalf("missing analytical metrics in result: %v", result)
+		}
+	}
+	if byPolicy["LRU"]["hits"] != float64(2) || byPolicy["LFU"]["hits"] != float64(2) || byPolicy["FIFO"]["hits"] != float64(1) {
+		t.Fatalf("policies did not replay the same custom sequence: %v", byPolicy)
+	}
+	if byPolicy["LRU"]["averageLatencyMs"] != 4.2 || byPolicy["FIFO"]["averageLatencyMs"] != 5.6 {
+		t.Fatalf("unexpected average latency metrics: %v", byPolicy)
+	}
+}
+
 func TestCompare_DoesNotAffectActiveSimulation(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 0, 0)

@@ -13,6 +13,10 @@ func NewRouter(state *SimulationState) http.Handler {
 	mux.HandleFunc("POST /reset", h.handleReset)
 	mux.HandleFunc("POST /changePolicy", h.handleChangePolicy)
 	mux.HandleFunc("POST /changeCacheSize", h.handleChangeCacheSize)
+	mux.HandleFunc("POST /stepBack", h.handleStepBack)
+	mux.HandleFunc("GET /history", h.handleGetHistory)
+	mux.HandleFunc("GET /history/{sequence}", h.handleGetHistoryDetail)
+	mux.HandleFunc("POST /workload", h.handleGenerateWorkload)
 
 	mux.HandleFunc("POST /compare", h.handleCompare)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {

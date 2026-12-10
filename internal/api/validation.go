@@ -10,11 +10,12 @@ import (
 )
 
 const (
-	MaxCapacity        = 10000
-	MaxLatencyMs       = 60 * 1000
-	MaxKeyLength       = 256
-	MaxAssetSize       = 10 * 1024 * 1024
-	MaxCompareRequests = 10000
+	MaxCapacity         = 10000
+	MaxLatencyMs        = 60 * 1000
+	MaxKeyLength        = 256
+	MaxAssetSize        = 10 * 1024 * 1024
+	MaxCompareRequests  = 10000
+	MaxWorkloadRequests = 500
 )
 
 func decodeJSON(r *http.Request, dst any) error {

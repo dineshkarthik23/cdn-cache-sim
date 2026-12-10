@@ -6,6 +6,7 @@ const cache: CacheState = {
   policy: 'LRU',
   capacity: 2,
   items: [{ key: 'a', hitCount: 1 }, { key: 'b', hitCount: 0 }],
+  evictionOrder: ['b', 'a'],
 };
 
 const stats: Stats = {
@@ -13,6 +14,7 @@ const stats: Stats = {
   hits: 1,
   misses: 1,
   hitRatio: 0.5,
+  missRatio: 0.5,
   evictions: 0,
   averageLatencyMs: 5,
 };
@@ -21,6 +23,7 @@ describe('snapshot equality', () => {
   it('keeps equivalent snapshots stable and notices meaningful cache changes', () => {
     expect(cacheSnapshotsEqual(cache, structuredClone(cache))).toBe(true);
     expect(cacheSnapshotsEqual(cache, { ...cache, items: [...cache.items].reverse() })).toBe(false);
+    expect(cacheSnapshotsEqual(cache, { ...cache, evictionOrder: ['a', 'b'] })).toBe(false);
     expect(cacheSnapshotsEqual(null, cache)).toBe(false);
   });
 

@@ -128,6 +128,16 @@ func (c *lruCache) Capacity() int {
 	return c.capacity
 }
 
+func (c *lruCache) EvictionOrder() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	keys := make([]string, 0, len(c.items))
+	for node := c.tail.prev; node != c.head; node = node.prev {
+		keys = append(keys, node.key)
+	}
+	return keys
+}
+
 func (c *lruCache) Resize(capacity int) []string {
 	if capacity <= 0 {
 		return nil

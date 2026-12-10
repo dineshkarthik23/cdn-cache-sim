@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateInteger, validateStartSettings } from './validation';
+import { parseCustomKeys, validateCustomKeys, validateInteger, validateStartSettings } from './validation';
 
 describe('frontend validation', () => {
   it('rejects non-integer values and boundaries', () => {
@@ -17,5 +17,13 @@ describe('frontend validation', () => {
     expect(errors.capacity).toBeTruthy();
     expect(errors.cacheLatency).toBeTruthy();
     expect(errors.originLatency).toBeTruthy();
+  });
+
+  it('parses custom workloads and applies backend-compatible key limits', () => {
+    expect(parseCustomKeys('a, b\nc')).toEqual(['a', 'b', 'c']);
+    expect(validateCustomKeys(['a', 'b'], 3)).toBeNull();
+    expect(validateCustomKeys(['x'.repeat(257)], 3)).toContain('256 bytes');
+    expect(validateCustomKeys(['a\u0001b'], 3)).toContain('control characters');
+    expect(validateCustomKeys([], 3)).toContain('at least one');
   });
 });

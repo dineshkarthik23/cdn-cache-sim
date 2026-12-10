@@ -1,4 +1,5 @@
 export type Policy = 'LRU' | 'LFU' | 'FIFO';
+export type WorkloadMode = 'uniform' | 'skewed' | 'sequential' | 'repeating' | 'burst' | 'custom';
 
 export interface StartRequest {
   policy: Policy;
@@ -8,9 +9,26 @@ export interface StartRequest {
 }
 
 export interface RequestResult {
+  sequence: number;
   hit: boolean;
   latencyMs: number;
   key: string;
+  policy: Policy;
+  evictedKey?: string;
+  evictionReason?: string;
+  beforeCache: CacheState;
+  afterCache: CacheState;
+  stats: Stats;
+}
+
+export interface RequestTraceSummary {
+  sequence: number;
+  key: string;
+  policy: Policy;
+  hit: boolean;
+  latencyMs: number;
+  evictedKey?: string;
+  evictionReason?: string;
 }
 
 export interface CacheItem {
@@ -22,6 +40,7 @@ export interface CacheState {
   policy: Policy;
   capacity: number;
   items: CacheItem[];
+  evictionOrder: string[];
 }
 
 export interface Stats {
@@ -29,8 +48,33 @@ export interface Stats {
   hits: number;
   misses: number;
   hitRatio: number;
+  missRatio: number;
   evictions: number;
   averageLatencyMs: number;
+}
+
+export interface WorkloadRequest {
+  trafficMode: WorkloadMode;
+  requestCount: number;
+  workingSetSize?: number;
+  burstSize?: number;
+  keys?: string[];
+}
+
+export interface WorkloadResult {
+  trafficMode: WorkloadMode;
+  requestCount: number;
+  keys: string[];
+}
+
+export interface RequestHistory {
+  requests: RequestTraceSummary[];
+  total: number;
+}
+
+export interface StepBackResult {
+  cache: CacheState;
+  stats: Stats;
 }
 
 export interface ChangePolicyRequest {
@@ -42,11 +86,14 @@ export interface ChangeCacheSizeRequest {
 }
 
 export interface CompareRequest {
-  trafficMode: 'skewed' | 'uniform';
+  trafficMode: WorkloadMode;
   requestCount: number;
   capacity: number;
   cacheLatencyMs?: number;
   originLatencyMs?: number;
+  workingSetSize?: number;
+  burstSize?: number;
+  keys?: string[];
 }
 
 export interface ComparePolicyResult {
@@ -54,15 +101,23 @@ export interface ComparePolicyResult {
   hitRatio: number;
   hits: number;
   misses: number;
+  missRatio: number;
   evictions: number;
+  averageLatencyMs: number;
 }
 
 export interface CompareResult {
   results: ComparePolicyResult[];
+  trafficMode: WorkloadMode;
+  requestCount: number;
 }
 
 export interface ChangeCacheSizeResult {
   status: string;
   capacity: number;
   evictions: number;
+  evictedKeys: string[];
+  evictionReason?: string;
+  cache: CacheState;
+  stats: Stats;
 }

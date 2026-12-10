@@ -38,7 +38,18 @@ export function readExperiments(storage: Pick<Storage, 'getItem'>): SavedExperim
     const raw = storage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isSavedExperiment) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isSavedExperiment).map(experiment => ({
+      ...experiment,
+      stats: {
+        ...experiment.stats,
+        missRatio: Number.isFinite(experiment.stats.missRatio)
+          ? experiment.stats.missRatio
+          : experiment.stats.totalRequests > 0
+            ? experiment.stats.misses / experiment.stats.totalRequests
+            : 0,
+      },
+    }));
   } catch {
     return [];
   }
