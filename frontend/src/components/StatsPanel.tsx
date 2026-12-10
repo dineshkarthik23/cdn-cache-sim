@@ -4,37 +4,36 @@ interface Props {
   stats: Stats | null;
 }
 
-const pct  = (n: number) => `${(n * 100).toFixed(1)}%`;
-const fmt0 = (n: number) => String(n);
-const ms   = (n: number) => `${n.toFixed(1)}`;
-
 export default function StatsPanel({ stats }: Props) {
   if (!stats) {
-    return null;
+    return (
+      <section className="panel stats-panel">
+        <div className="panel-heading"><div><span>Statistics</span><small>Waiting for first snapshot</small></div></div>
+        <div className="loading-state">Loading statistics…</div>
+      </section>
+    );
   }
 
-  const tiles: { label: string; value: string; accent?: boolean }[] = [
-    { label: 'Total requests',  value: fmt0(stats.totalRequests) },
-    { label: 'Hits',            value: fmt0(stats.hits),             accent: true },
-    { label: 'Hit ratio',       value: pct(stats.hitRatio),          accent: true },
-    { label: 'Misses',          value: fmt0(stats.misses) },
-    { label: 'Evictions',       value: fmt0(stats.evictions) },
-    { label: 'Avg latency ms',  value: ms(stats.averageLatencyMs) },
-  ];
+  const tiles = [
+    ['Requests', stats.totalRequests],
+    ['Hits', stats.hits],
+    ['Misses', stats.misses],
+    ['Hit ratio', `${(stats.hitRatio * 100).toFixed(1)}%`],
+    ['Evictions', stats.evictions],
+    ['Avg latency', `${stats.averageLatencyMs.toFixed(1)} ms`],
+  ] as const;
 
   return (
-    <div className="panel panel--stats">
-      <div className="panel-title-row">
-        <span className="panel-title">Statistics</span>
-      </div>
+    <section className="panel stats-panel">
+      <div className="panel-heading"><div><span>Statistics</span><small>Current simulation</small></div></div>
       <div className="stats-grid">
-        {tiles.map(t => (
-          <div key={t.label} className={`stat-tile${t.accent ? ' stat-tile--accent' : ''}`}>
-            <span className="stat-value">{t.value}</span>
-            <span className="stat-label">{t.label}</span>
+        {tiles.map(([label, value]) => (
+          <div className="stat-card" key={label}>
+            <strong>{value}</strong>
+            <span>{label}</span>
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }

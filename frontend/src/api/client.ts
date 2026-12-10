@@ -7,23 +7,59 @@ import type {
   ChangeCacheSizeResult,
 } from '../types';
 
-const BASE = 'http://localhost:8080';
+const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim();
+export const API_BASE_URL = (configuredBase || 'http://localhost:8080').replace(/\/+$/, '');
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...init,
-  });
-  if (!res.ok) {
-    let msg = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body?.error) msg = body.error;
-    } catch {
-    }
-    throw new Error(msg);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      ...init,
+    });
+  } catch {
+    throw new ApiError(
+      'Unable to reach the CacheSphere API. Verify the backend is running.',
+      0,
+      'network_error',
+    );
   }
-  return res.json() as Promise<T>;
+
+  const contentType = response.headers.get('content-type') || '';
+  let body: unknown = null;
+  if (contentType.includes('application/json')) {
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+  }
+
+  if (!response.ok) {
+    const errorBody = body as { error?: string; code?: string } | null;
+    throw new ApiError(
+      errorBody?.error || `${response.status} ${response.statusText}`,
+      response.status,
+      errorBody?.code,
+    );
+  }
+
+  if (body === null) {
+    throw new ApiError('The API returned an empty response.', response.status, 'invalid_response');
+  }
+  return body as T;
 }
 
 export function startSimulation(req: StartRequest) {

@@ -7,47 +7,30 @@ interface Props {
   onTabChange: (tab: Tab) => void;
 }
 
-const items = [
-  ['▦', 'Dashboard', 'simulator'],
-  ['▷', 'Simulator', 'simulator'],
-  ['▥', 'Compare', 'compare'],
-  ['☷', 'Trace', ''],
-  ['□', 'Saved Runs', ''],
-  ['⚙', 'Settings', ''],
-  ['ⓘ', 'About', ''],
-] as const;
-
 export default function Sidebar({ tab, onTabChange }: Props) {
   const [open, setOpen] = useState(false);
 
+  function navigate(nextTab: Tab) {
+    onTabChange(nextTab);
+    setOpen(false);
+  }
+
   return (
     <>
-      <button
-        className={`sidebar-launcher ${open ? 'sidebar-launcher--open' : ''}`}
-        type="button"
-        onClick={() => setOpen(value => !value)}
-        aria-expanded={open}
-        aria-controls="app-sidebar"
-        aria-label={open ? 'Close navigation' : 'Open navigation'}
-      >
-        {open ? '×' : <span className="sidebar-launcher-lines" aria-hidden="true"><i /><i /><i /></span>}
+      <button type="button" className="sidebar-toggle" aria-expanded={open} aria-controls="app-sidebar" onClick={() => setOpen(value => !value)}>
+        {open ? 'Close' : 'Menu'}
       </button>
       <aside id="app-sidebar" className={`app-sidebar ${open ? 'app-sidebar--open' : ''}`}>
-        <div className="sidebar-mark"><small>MENU</small></div>
-        <nav className="sidebar-nav" aria-label="Application navigation">
-          {items.map(([icon, label, destination]) => destination ? (
-            <button
-              key={label}
-              className={`sidebar-link ${tab === destination ? 'sidebar-link--active' : ''}`}
-              onClick={() => { onTabChange(destination); setOpen(false); }}
-            >
-              <span>{icon}</span>{label}
-            </button>
-          ) : (
-            <span key={label} className="sidebar-link sidebar-link--muted" aria-disabled="true"><span>{icon}</span>{label}</span>
-          ))}
+        <div className="sidebar-brand"><span>CS</span><div><strong>CacheSphere</strong><small>Policy lab</small></div></div>
+        <nav aria-label="Workspace navigation">
+          <button type="button" className={tab === 'simulator' ? 'sidebar-link sidebar-link--active' : 'sidebar-link'} aria-current={tab === 'simulator' ? 'page' : undefined} onClick={() => navigate('simulator')}>
+            <span>01</span><div><strong>Simulator</strong><small>Run a workload</small></div>
+          </button>
+          <button type="button" className={tab === 'compare' ? 'sidebar-link sidebar-link--active' : 'sidebar-link'} aria-current={tab === 'compare' ? 'page' : undefined} onClick={() => navigate('compare')}>
+            <span>02</span><div><strong>Compare</strong><small>Benchmark policies</small></div>
+          </button>
         </nav>
-        <div className="sidebar-status"><i /> CACHE ENGINE<br /><strong>ONLINE</strong></div>
+        <div className="sidebar-footer"><span className="online-dot" />Local cache engine</div>
       </aside>
     </>
   );

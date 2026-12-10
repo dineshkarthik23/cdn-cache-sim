@@ -6,33 +6,25 @@ export interface RequestFeedItem extends RequestResult {
 
 interface Props {
   requests: RequestFeedItem[];
-  highlighted: boolean;
 }
 
-export default function RequestFeed({ requests, highlighted }: Props) {
+export default function RequestFeed({ requests }: Props) {
   return (
-    <aside className={`request-feed panel ${highlighted ? 'request-feed--highlighted' : ''}`} aria-live="polite" aria-label="Recent requests">
-      <div className="request-feed-header">
-        <span className="panel-title">SYS:// EVENT LOG</span>
-        <span className="request-feed-count">BUFFER {requests.length}/8</span>
-      </div>
+    <section className="panel request-feed" aria-label="Recent requests">
+      <div className="panel-heading"><div><span>Recent requests</span><small>Newest first · buffer 10</small></div></div>
       {requests.length === 0 ? (
-        <p className="request-feed-empty">AWAITING REQUEST STREAM...</p>
+        <div className="empty-state compact"><strong>Awaiting requests</strong><p>Send a batch to begin.</p></div>
       ) : (
-        <ol className="request-feed-list">
-          {requests.map((request, index) => (
-            <li
-              key={request.id}
-              className={`request-feed-item request-feed-item--age-${Math.min(index, 5)}`}
-            >
-              <span className="request-feed-key">REQUEST {request.key} → {request.hit ? 'HIT' : 'MISS → FETCH'}</span>
-              <span className={`request-result-badge ${request.hit ? 'request-result-badge--hit' : 'request-result-badge--miss'}`}>
-                {request.hit ? 'HIT' : 'MISS'}
-              </span>
+        <ol>
+          {requests.map(request => (
+            <li key={request.id}>
+              <span className={`request-indicator ${request.hit ? 'request-indicator--hit' : 'request-indicator--miss'}`} aria-hidden="true" />
+              <div><strong>{request.key}</strong><small>{request.latencyMs} ms</small></div>
+              <span className={`result-chip ${request.hit ? 'result-chip--hit' : 'result-chip--miss'}`}>{request.hit ? 'Hit' : 'Miss'}</span>
             </li>
           ))}
         </ol>
       )}
-    </aside>
+    </section>
   );
 }

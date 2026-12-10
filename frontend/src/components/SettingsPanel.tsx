@@ -1,114 +1,231 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Policy, RequestResult } from '../types';
-import { startSimulation, resetSimulation, sendRequest, changePolicy, changeCacheSize } from '../api/client';
-import ParameterGuide from './ParameterGuide';
+import { changeCacheSize, changePolicy, resetSimulation, sendRequest, startSimulation } from '../api/client';
+import { LIMITS, validateInteger, validateStartSettings } from '../utils/validation';
 
 const ASSETS = ['index.html', 'logo.png', 'hero.png', 'style.css', 'app.js', 'avatar.png', 'video.mp4', 'analytics.js', 'favicon.ico'];
-const CUMULATIVE = (() => {
-  const weights = [0.25, 0.40, 0.15, ...Array(6).fill(0.20 / 6)];
-  let cumulative = 0;
-  return weights.map(weight => (cumulative += weight));
-})();
+const WEIGHTS = [0.25, 0.40, 0.15, ...Array(6).fill(0.20 / 6)];
 
-function weightedRandom(): string {
-  const index = CUMULATIVE.findIndex(weight => Math.random() < weight);
-  return ASSETS[index >= 0 ? index : ASSETS.length - 1];
+function generateSkewedAsset(): string {
+  let cumulative = 0;
+  const random = Math.random();
+  for (let index = 0; index < ASSETS.length; index++) {
+    cumulative += WEIGHTS[index];
+    if (random < cumulative) return ASSETS[index];
+  }
+  return ASSETS.at(-1) ?? 'favicon.ico';
 }
 
 interface Props {
   active: boolean;
   currentPolicy: Policy | null;
-  onStart: () => void;
+  onStart: (policy: Policy) => void;
   onReset: () => void;
-  onRequestBatch: () => void;
-  onRequest: (result: RequestResult) => void;
-  onError: (msg: string) => void;
-  onPolicySelected: (policy: Policy) => void;
+  onRequestBatch: (results: RequestResult[]) => void;
+  onStateChange: () => void;
+  onError: (message: string) => void;
 }
 
-export default function SettingsPanel({ active, currentPolicy, onStart, onReset, onRequestBatch, onRequest, onError, onPolicySelected }: Props) {
+export default function SettingsPanel({
+  active,
+  currentPolicy,
+  onStart,
+  onReset,
+  onRequestBatch,
+  onStateChange,
+  onError,
+}: Props) {
   const [policy, setPolicy] = useState<Policy>('LRU');
   const [capacity, setCapacity] = useState(10);
-  const [cacheMs, setCacheMs] = useState(5);
-  const [originMs, setOriginMs] = useState(150);
-  const [batchN, setBatchN] = useState(20);
-  const [busy, setBusy] = useState(false);
-  const [newPolicy, setNewPolicy] = useState<Policy>('LRU');
-  const [newCapacity, setNewCapacity] = useState(10);
+  const [cacheLatency, setCacheLatency] = useState(5);
+  const [originLatency, setOriginLatency] = useState(150);
+  const [batchSize, setBatchSize] = useState(20);
+  const [livePolicy, setLivePolicy] = useState<Policy>('LRU');
+  const [liveCapacity, setLiveCapacity] = useState(10);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [batchError, setBatchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (currentPolicy) setLivePolicy(currentPolicy);
+  }, [currentPolicy]);
+
+  useEffect(() => {
+    if (active) setLiveCapacity(capacity);
+  }, [active, capacity]);
 
   async function handleStart() {
-    setBusy(true);
+    const nextErrors = validateStartSettings(policy, capacity, cacheLatency, originLatency);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setBusy('start');
     try {
-      await startSimulation({ policy, capacity, cacheLatencyMs: cacheMs, originLatencyMs: originMs });
-      onPolicySelected(policy);
-      onStart();
+      await startSimulation({
+        policy,
+        capacity,
+        cacheLatencyMs: cacheLatency,
+        originLatencyMs: originLatency,
+      });
+      setLivePolicy(policy);
+      setLiveCapacity(capacity);
+      onStart(policy);
     } catch (error) {
       onError((error as Error).message);
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function handleReset() {
-    setBusy(true);
-    try { await resetSimulation(); onReset(); } catch (error) { onError((error as Error).message); } finally { setBusy(false); }
+    setBusy('reset');
+    try {
+      await resetSimulation();
+      onReset();
+    } catch (error) {
+      onError((error as Error).message);
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function handleSendBatch() {
-    setBusy(true);
+    const batchValidation = validateInteger(batchSize, 'Requests per batch', LIMITS.batch.min, LIMITS.batch.max);
+    setBatchError(batchValidation);
+    if (batchValidation) return;
+
+    setBusy('batch');
+    setBatchError(null);
+    const results: RequestResult[] = [];
     try {
-      for (let index = 0; index < batchN; index++) onRequest(await sendRequest(weightedRandom()));
-      onRequestBatch();
-    } catch (error) { onError((error as Error).message); } finally { setBusy(false); }
+      for (let index = 0; index < batchSize; index++) {
+        results.push(await sendRequest(generateSkewedAsset()));
+      }
+      onRequestBatch(results);
+    } catch (error) {
+      onError((error as Error).message);
+      if (results.length > 0) onRequestBatch(results);
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function handleChangePolicy() {
-    setBusy(true);
-    try { await changePolicy(newPolicy); setPolicy(newPolicy); onPolicySelected(newPolicy); onRequestBatch(); } catch (error) { onError((error as Error).message); } finally { setBusy(false); }
+    setBusy('policy');
+    try {
+      await changePolicy(livePolicy);
+      onStateChange();
+    } catch (error) {
+      onError((error as Error).message);
+    } finally {
+      setBusy(null);
+    }
   }
 
-  async function handleChangeSize() {
-    setBusy(true);
-    try { await changeCacheSize(newCapacity); onRequestBatch(); } catch (error) { onError((error as Error).message); } finally { setBusy(false); }
+  async function handleResize() {
+    const validation = validateInteger(liveCapacity, 'Live capacity', LIMITS.capacity.min, LIMITS.capacity.max);
+    setErrors(previous => ({ ...previous, liveCapacity: validation || '' }));
+    if (validation) return;
+
+    setBusy('resize');
+    try {
+      await changeCacheSize(liveCapacity);
+      onStateChange();
+    } catch (error) {
+      onError((error as Error).message);
+    } finally {
+      setBusy(null);
+    }
   }
 
   return (
-    <section className={`settings-panel setup-panel settings-panel--${policy.toLowerCase()}`} aria-label="Simulation setup">
-      <div className="setup-policy">
-        <div className="setup-heading"><span>1. POLICY</span><small>CHOOSE AN EVICTION POLICY</small></div>
-        <div className="policy-choice-list" role="group" aria-label="Cache policy">
-          {(['LRU', 'LFU', 'FIFO'] as Policy[]).map(item => (
-            <button className={`policy-choice ${policy === item ? 'policy-choice--selected' : ''}`} key={item} type="button" disabled={busy} onClick={() => { setPolicy(item); onPolicySelected(item); }}>
-              <span className="policy-choice-icon">{item === 'LRU' ? '◷' : item === 'LFU' ? '▥' : '≡'}</span>
-              <span><strong>{item}</strong><small>{item === 'LRU' ? 'LAST RECENTLY USED' : item === 'LFU' ? 'LEAST FREQUENTLY USED' : 'FIRST IN, FIRST OUT'}</small></span>
-              <i aria-hidden="true" />
-            </button>
-          ))}
+    <aside className="settings-panel" aria-label="Simulation controls">
+      <div className="control-section">
+        <div className="section-heading">
+          <span>Setup</span>
+          <span className={`run-status ${active ? 'run-status--active' : ''}`}>{active ? 'Running' : 'Idle'}</span>
         </div>
-      </div>
 
-      <div className="setup-main">
-        <div className="setup-heading"><span>2. SIMULATION SETUP</span><small>{active && currentPolicy ? `RUNNING // ${currentPolicy}` : 'CONFIGURE A WORKLOAD'}</small></div>
-        <div className="setup-fields">
-          <label>CACHE CAPACITY <span>(ITEMS)</span><input type="number" min={2} max={50} className="input-field" value={capacity} onChange={event => setCapacity(Number(event.target.value))} disabled={busy || active} /></label>
-          <label>CACHE HIT LATENCY <span>(MS)</span><input type="number" min={0} className="input-field" value={cacheMs} onChange={event => setCacheMs(Number(event.target.value))} disabled={busy || active} /></label>
-          <label>ORIGIN MISS LATENCY <span>(MS)</span><input type="number" min={0} className="input-field" value={originMs} onChange={event => setOriginMs(Number(event.target.value))} disabled={busy || active} /></label>
-          <label>REQUESTS / BATCH<input type="number" min={1} max={500} className="input-field" value={batchN} onChange={event => setBatchN(Number(event.target.value))} disabled={busy || !active} /></label>
-        </div>
-        <div className="setup-foot">
-          <div className="traffic-readout"><span>TRAFFIC PATTERN</span><strong>SKEWED</strong><small>POPULAR FILES RECUR MORE OFTEN</small><ParameterGuide topic="traffic" /></div>
-          <div className={`live-adjustments ${!active ? 'live-adjustments--disabled' : ''}`}>
-            <select className="input-field" value={newPolicy} onChange={event => setNewPolicy(event.target.value as Policy)} disabled={!active || busy}><option>LRU</option><option>LFU</option><option>FIFO</option></select>
-            <button className="btn btn-secondary" onClick={handleChangePolicy} disabled={!active || busy}>APPLY POLICY</button>
-            <input type="number" min={1} className="input-field" value={newCapacity} onChange={event => setNewCapacity(Number(event.target.value))} disabled={!active || busy} />
-            <button className="btn btn-secondary" onClick={handleChangeSize} disabled={!active || busy}>RESIZE</button>
+        <fieldset className="policy-fieldset" disabled={active || busy !== null}>
+          <legend>Eviction policy</legend>
+          <div className="policy-options">
+            {(['LRU', 'LFU', 'FIFO'] as Policy[]).map(option => (
+              <button key={option} type="button" className={`policy-option ${policy === option ? 'policy-option--active' : ''}`} aria-pressed={policy === option} onClick={() => setPolicy(option)}>
+                <strong>{option}</strong>
+                <span>{option === 'LRU' ? 'Recent use' : option === 'LFU' ? 'Popular items' : 'Insertion order'}</span>
+              </button>
+            ))}
           </div>
+          {errors.policy && <p className="field-error">{errors.policy}</p>}
+        </fieldset>
+
+        <div className="form-grid">
+          <label>
+            <span>Cache capacity</span>
+            <input className="input-field" type="number" min={LIMITS.capacity.min} max={LIMITS.capacity.max} step={1} value={capacity} disabled={active || busy !== null} onChange={event => setCapacity(Number(event.target.value))} />
+            <small>Items</small>
+          </label>
+          <label>
+            <span>Hit latency</span>
+            <input className="input-field" type="number" min={0} max={LIMITS.latency.max} step={1} value={cacheLatency} disabled={active || busy !== null} onChange={event => setCacheLatency(Number(event.target.value))} />
+            <small>Milliseconds</small>
+          </label>
+          <label>
+            <span>Miss latency</span>
+            <input className="input-field" type="number" min={0} max={LIMITS.latency.max} step={1} value={originLatency} disabled={active || busy !== null} onChange={event => setOriginLatency(Number(event.target.value))} />
+            <small>Milliseconds</small>
+          </label>
         </div>
+        {(errors.capacity || errors.cacheLatency || errors.originLatency) && (
+          <div className="validation-summary" role="alert">
+            {[errors.capacity, errors.cacheLatency, errors.originLatency].filter(Boolean).map(message => <p key={message}>{message}</p>)}
+          </div>
+        )}
+
+        <button type="button" className="btn btn-primary w-full" disabled={active || busy !== null} onClick={handleStart}>
+          {busy === 'start' ? 'Starting…' : active ? 'Simulation running' : 'Start simulation'}
+        </button>
+        <button type="button" className="btn btn-ghost w-full" disabled={!active || busy !== null} onClick={handleReset}>
+          {busy === 'reset' ? 'Resetting…' : 'Reset simulation'}
+        </button>
       </div>
 
-      <div className="setup-actions">
-        <button className="btn btn-primary setup-start" onClick={handleStart} disabled={busy || active}>{active ? '● RUNNING' : busy ? 'STARTING...' : '▶ START SIMULATION'}</button>
-        <button className="btn btn-secondary" onClick={handleSendBatch} disabled={!active || busy}>{busy ? 'SENDING...' : `SEND ${batchN}`}</button>
-        <button className="btn btn-ghost" onClick={handleReset} disabled={!active || busy}>RESET</button>
+      <div className={`control-section ${active ? '' : 'control-section--disabled'}`}>
+        <div className="section-heading"><span>Workload</span></div>
+        <label className="batch-control">
+          <span>Requests per batch</span>
+          <input className="input-field" type="number" min={LIMITS.batch.min} max={LIMITS.batch.max} step={1} value={batchSize} disabled={!active || busy !== null} onChange={event => setBatchSize(Number(event.target.value))} />
+        </label>
+        {batchError && <p className="field-error" role="alert">{batchError}</p>}
+        <button type="button" className="btn btn-secondary w-full" disabled={!active || busy !== null} onClick={handleSendBatch}>
+          {busy === 'batch' ? 'Sending…' : `Send ${batchSize || 0} requests`}
+        </button>
+        <p className="control-note">Skewed traffic favors popular assets; the sequence is generated in the browser.</p>
       </div>
-    </section>
+
+      <div className={`control-section ${active ? '' : 'control-section--disabled'}`}>
+        <div className="section-heading"><span>Live settings</span></div>
+        <label>
+          <span>Switch policy</span>
+          <select className="input-field" value={livePolicy} disabled={!active || busy !== null} onChange={event => setLivePolicy(event.target.value as Policy)}>
+            <option value="LRU">LRU</option>
+            <option value="LFU">LFU</option>
+            <option value="FIFO">FIFO</option>
+          </select>
+        </label>
+        <button type="button" className="btn btn-secondary w-full" disabled={!active || busy !== null} onClick={handleChangePolicy}>
+          {busy === 'policy' ? 'Applying…' : 'Apply policy'}
+        </button>
+
+        <label>
+          <span>Resize capacity</span>
+          <input className="input-field" type="number" min={LIMITS.capacity.min} max={LIMITS.capacity.max} step={1} value={liveCapacity} disabled={!active || busy !== null} onChange={event => setLiveCapacity(Number(event.target.value))} />
+        </label>
+        {errors.liveCapacity && <p className="field-error" role="alert">{errors.liveCapacity}</p>}
+        <button type="button" className="btn btn-secondary w-full" disabled={!active || busy !== null} onClick={handleResize}>
+          {busy === 'resize' ? 'Resizing…' : 'Resize cache'}
+        </button>
+      </div>
+    </aside>
   );
 }

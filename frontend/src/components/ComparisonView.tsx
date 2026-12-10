@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { runComparison } from '../api/client';
 import type { ComparePolicyResult } from '../types';
-import ParameterGuide from './ParameterGuide';
+import { LIMITS, validateInteger } from '../utils/validation';
 
 function comparisonTakeaway(results: ComparePolicyResult[], mode: 'skewed' | 'uniform'): string | null {
   if (results.length === 0) return null;
@@ -26,8 +26,17 @@ export default function ComparisonView() {
   const [resultMode, setResultMode] = useState<'skewed' | 'uniform' | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
   async function handleRun() {
+    const nextErrors: Record<string, string> = {};
+    const countError = validateInteger(requestCount, 'Request count', LIMITS.comparisonRequests.min, LIMITS.comparisonRequests.max);
+    if (countError) nextErrors.requestCount = countError;
+    const capacityError = validateInteger(capacity, 'Capacity', LIMITS.capacity.min, LIMITS.capacity.max);
+    if (capacityError) nextErrors.capacity = capacityError;
+    setValidationErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
     setLoading(true);
     setError(null);
     try {
@@ -44,31 +53,49 @@ export default function ComparisonView() {
   const takeaway = results && resultMode ? comparisonTakeaway(results, resultMode) : null;
 
   return (
-    <div className="panel compare-console">
-      <div className="compare-controls">
-        <div className="compare-field">
-          <label className="field-label">TRAFFIC MODE</label>
-          <select className="input-field" value={mode} onChange={e => setMode(e.target.value as 'skewed' | 'uniform')} disabled={loading}>
-            <option value="skewed">SKEWED</option><option value="uniform">UNIFORM</option>
-          </select>
+    <div className="compare-page">
+      <section className="compare-header">
+        <div>
+          <span className="eyebrow">Head-to-head benchmark</span>
+          <h1>Compare eviction policies</h1>
         </div>
-        <div className="compare-field">
-          <label className="field-label">REQUEST COUNT</label>
-          <input type="number" min={1} max={10000} className="input-field" value={requestCount} onChange={e => setRequestCount(Number(e.target.value))} disabled={loading} />
+        <p>One generated request sequence is replayed against LRU, LFU, and FIFO. Your active simulation is unchanged.</p>
+      </section>
+
+      <section className="panel compare-console">
+        <div className="compare-controls">
+          <label>
+            <span>Traffic pattern</span>
+            <select className="input-field" value={mode} onChange={event => setMode(event.target.value as 'skewed' | 'uniform')} disabled={loading}>
+              <option value="skewed">Skewed — popular assets</option>
+              <option value="uniform">Uniform — equal chance</option>
+            </select>
+          </label>
+          <label>
+            <span>Request count</span>
+            <input type="number" min={LIMITS.comparisonRequests.min} max={LIMITS.comparisonRequests.max} className="input-field" value={requestCount} onChange={event => setRequestCount(Number(event.target.value))} disabled={loading} />
+          </label>
+          <label>
+            <span>Cache capacity</span>
+            <input type="number" min={LIMITS.capacity.min} max={LIMITS.capacity.max} className="input-field" value={capacity} onChange={event => setCapacity(Number(event.target.value))} disabled={loading} />
+          </label>
+          <button type="button" className="btn btn-primary" onClick={handleRun} disabled={loading}>
+            {loading ? 'Running comparison…' : 'Run comparison'}
+          </button>
         </div>
-        <div className="compare-field">
-          <label className="field-label">BAY CAPACITY</label>
-          <input type="number" min={1} className="input-field" value={capacity} onChange={e => setCapacity(Number(e.target.value))} disabled={loading} />
-        </div>
-        <div className="compare-field compare-field--action">
-          <label className="field-label">COMMAND</label>
-          <button className="btn btn-primary" onClick={handleRun} disabled={loading}>{loading ? 'RUNNING...' : 'EXECUTE'}</button>
-        </div>
-      </div>
-      <div className="compare-parameter-guide"><ParameterGuide topic="comparisonTraffic" /></div>
-      <p className="compare-intro">SYS:// ONE FIXED KEY SEQUENCE REPLAYED THROUGH THREE INDEPENDENT EVICTION MODULES. ACTIVE SIMULATION UNCHANGED.</p>
-      {error && <p className="compare-error">SYS ERROR: {error}</p>}
-      {!results && !loading && <p className="compare-empty">AWAITING EXECUTION COMMAND.</p>}
+        {(validationErrors.requestCount || validationErrors.capacity) && (
+          <div className="validation-summary" role="alert">
+            {Object.values(validationErrors).map(message => <p key={message}>{message}</p>)}
+          </div>
+        )}
+        {error && <p className="compare-error" role="alert">{error}</p>}
+        {!results && !loading && (
+          <div className="empty-state compare-empty">
+            <strong>Choose a workload and run the benchmark.</strong>
+            <p>Skewed traffic usually highlights frequency and recency differences.</p>
+          </div>
+        )}
+        {loading && <div className="loading-state" role="status">Running three independent simulations…</div>}
       {results && (
         <>
           <div className="compare-screen-grid">
@@ -88,6 +115,7 @@ export default function ComparisonView() {
           {takeaway && <p className="compare-takeaway">ANALYSIS // {takeaway}</p>}
         </>
       )}
+      </section>
     </div>
   );
 }
