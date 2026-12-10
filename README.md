@@ -19,13 +19,14 @@ Browser (Client)
 cachesphere.vercel.app / localhost:5173
         |
         v
-React + TypeScript Dashboard  (Vercel - static)
+React + TypeScript Dashboard  (Vercel frontend service)
 SettingsPanel . StatsPanel . CacheVisualization . ComparisonView
-        |  HTTPS / JSON
+        |  HTTPS / JSON at /api/*
         v
-Go REST API Server  (Render)
-POST /start   POST /request   GET /cache   GET /stats
-POST /reset   POST /changePolicy   POST /changeCacheSize   POST /compare
+Go REST API Service  (Vercel app service; listens on PORT)
+POST /api/start   POST /api/request   GET /api/cache   GET /api/stats
+POST /api/reset   POST /api/changePolicy   POST /api/changeCacheSize
+POST /api/compare
         |
         v
 Cache Engine - internal/cache  (mutex-protected)
@@ -39,6 +40,8 @@ Cache Engine - internal/cache  (mutex-protected)
 |    O(1)     |  O(1) amortized   |          O(1)           |
 +-------------+-------------------+------------------------+
 ```
+
+Vercel routes `/api/*` to the Go service and all other paths to the frontend. The frontend uses same-origin `/api` requests in production; local development continues to use `http://localhost:8080`. Existing unprefixed API routes remain available for local use and compatibility.
 
 ## Requirements
 

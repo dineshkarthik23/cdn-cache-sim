@@ -743,6 +743,38 @@ func TestAPI_Health(t *testing.T) {
 	}
 }
 
+func TestAPI_PrefixedRoutes(t *testing.T) {
+	srv := newTestServer(t)
+	resp := postJSON(t, srv.URL+"/api/start", map[string]any{
+		"policy":          "LRU",
+		"capacity":        2,
+		"cacheLatencyMs":  5,
+		"originLatencyMs": 150,
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/start: expected 200, got %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	requestResponse := postJSON(t, srv.URL+"/api/request", map[string]any{"key": "index.html"})
+	if requestResponse.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/request: expected 200, got %d", requestResponse.StatusCode)
+	}
+	requestResponse.Body.Close()
+
+	healthResponse := getJSON(t, srv.URL+"/api/health")
+	if healthResponse.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/health: expected 200, got %d", healthResponse.StatusCode)
+	}
+	healthResponse.Body.Close()
+
+	historyResponse := getJSON(t, srv.URL+"/api/history/1")
+	if historyResponse.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/history/1: expected 200, got %d", historyResponse.StatusCode)
+	}
+	historyResponse.Body.Close()
+}
+
 func TestAPI_Cache_ItemsAreSorted(t *testing.T) {
 	srv := newTestServer(t)
 	start(t, srv, "LRU", 5, 0, 0)

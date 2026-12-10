@@ -12,7 +12,8 @@ import type {
 } from '../types';
 
 const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim();
-export const API_BASE_URL = (configuredBase || 'http://localhost:8080').replace(/\/+$/, '');
+const defaultBase = import.meta.env.PROD ? '/api' : 'http://localhost:8080';
+export const API_BASE_URL = (configuredBase || defaultBase).replace(/\/+$/, '');
 
 export class ApiError extends Error {
   readonly status: number;

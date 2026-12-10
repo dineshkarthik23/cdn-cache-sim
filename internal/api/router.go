@@ -6,24 +6,29 @@ func NewRouter(state *SimulationState) http.Handler {
 	h := NewHandler(state)
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("POST /start", h.handleStart)
-	mux.HandleFunc("POST /request", h.handleRequest)
-	mux.HandleFunc("GET /cache", h.handleGetCache)
-	mux.HandleFunc("GET /stats", h.handleGetStats)
-	mux.HandleFunc("POST /reset", h.handleReset)
-	mux.HandleFunc("POST /changePolicy", h.handleChangePolicy)
-	mux.HandleFunc("POST /changeCacheSize", h.handleChangeCacheSize)
-	mux.HandleFunc("POST /stepBack", h.handleStepBack)
-	mux.HandleFunc("GET /history", h.handleGetHistory)
-	mux.HandleFunc("GET /history/{sequence}", h.handleGetHistoryDetail)
-	mux.HandleFunc("POST /workload", h.handleGenerateWorkload)
+	registerAPI(mux, "POST", "/start", h.handleStart)
+	registerAPI(mux, "POST", "/request", h.handleRequest)
+	registerAPI(mux, "GET", "/cache", h.handleGetCache)
+	registerAPI(mux, "GET", "/stats", h.handleGetStats)
+	registerAPI(mux, "POST", "/reset", h.handleReset)
+	registerAPI(mux, "POST", "/changePolicy", h.handleChangePolicy)
+	registerAPI(mux, "POST", "/changeCacheSize", h.handleChangeCacheSize)
+	registerAPI(mux, "POST", "/stepBack", h.handleStepBack)
+	registerAPI(mux, "GET", "/history", h.handleGetHistory)
+	registerAPI(mux, "GET", "/history/{sequence}", h.handleGetHistoryDetail)
+	registerAPI(mux, "POST", "/workload", h.handleGenerateWorkload)
 
-	mux.HandleFunc("POST /compare", h.handleCompare)
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+	registerAPI(mux, "POST", "/compare", h.handleCompare)
+	registerAPI(mux, "GET", "/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
 	return corsMiddleware(mux)
+}
+
+func registerAPI(mux *http.ServeMux, method, path string, handler http.HandlerFunc) {
+	mux.HandleFunc(method+" "+path, handler)
+	mux.HandleFunc(method+" /api"+path, handler)
 }
 
 func corsMiddleware(next http.Handler) http.Handler {
