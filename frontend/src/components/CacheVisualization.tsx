@@ -9,7 +9,7 @@ export default function CacheVisualization({ cache }: Props) {
     return (
       <section className="panel cache-panel">
         <div className="panel-heading"><div><span>Cache contents</span><small>Waiting for backend state</small></div></div>
-        <div className="loading-state">Loading cache…</div>
+        <div className="loading-state">Start a simulation to load cache state.</div>
       </section>
     );
   }
@@ -17,7 +17,7 @@ export default function CacheVisualization({ cache }: Props) {
   return (
     <section className={`panel cache-panel cache-panel--${cache.policy.toLowerCase()}`}>
       <div className="panel-heading">
-        <div><span>Cache contents</span><small>Backend snapshot · alphabetically ordered</small></div>
+        <div><span>Cache contents</span><small>Backend snapshot · entries shown alphabetically</small></div>
         <div className="cache-summary">
           <span className="policy-badge">{cache.policy}</span>
           <span>{cache.items.length}/{cache.capacity}</span>

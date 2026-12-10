@@ -53,16 +53,14 @@ export default function ComparisonView() {
   const takeaway = results && resultMode ? comparisonTakeaway(results, resultMode) : null;
 
   return (
-    <div className="compare-page">
-      <section className="compare-header">
-        <div>
-          <span className="eyebrow">Head-to-head benchmark</span>
-          <h1>Compare eviction policies</h1>
-        </div>
-        <p>One generated request sequence is replayed against LRU, LFU, and FIFO. Your active simulation is unchanged.</p>
+    <div className="page-container compare-page">
+      <section className="page-heading compare-header">
+        <div><span className="eyebrow">Benchmark workspace</span><h1>Compare policies</h1><p>Replay one generated workload against LRU, LFU, and FIFO. Your active simulator run remains unchanged.</p></div>
+        <div className="compare-assurance"><span className="status-dot" /><span>Isolated benchmark</span><small>Does not change the active simulator</small></div>
       </section>
 
-      <section className="panel compare-console">
+      <section className="surface-card compare-console">
+        <div className="section-title compare-section-title"><div><span className="section-index">01</span><h2>Workload configuration</h2></div><span className="section-caption">Apply identical traffic to each policy</span></div>
         <div className="compare-controls">
           <label>
             <span>Traffic pattern</span>
@@ -79,7 +77,7 @@ export default function ComparisonView() {
             <span>Cache capacity</span>
             <input type="number" min={LIMITS.capacity.min} max={LIMITS.capacity.max} className="input-field" value={capacity} onChange={event => setCapacity(Number(event.target.value))} disabled={loading} />
           </label>
-          <button type="button" className="btn btn-primary" onClick={handleRun} disabled={loading}>
+          <button type="button" className="button button-primary" onClick={handleRun} disabled={loading}>
             {loading ? 'Running comparison…' : 'Run comparison'}
           </button>
         </div>
@@ -98,10 +96,14 @@ export default function ComparisonView() {
         {loading && <div className="loading-state" role="status">Running three independent simulations…</div>}
       {results && (
         <>
+          <div className="section-title compare-results-title"><div><span className="section-index">02</span><h2>Performance results</h2></div><span className="section-caption">Hit ratio · higher is better</span></div>
+          <div className="comparison-chart" role="img" aria-label="Hit ratio comparison for LRU, LFU, and FIFO">
+            {results.map(result => <div className="comparison-bar-row" key={result.policy}><span className={`policy-marker policy-marker--${result.policy.toLowerCase()}`} /><strong>{result.policy}</strong><div className="comparison-bar-track"><span className={`comparison-bar comparison-bar--${result.policy.toLowerCase()}`} style={{ width: `${Math.min(100, Math.max(0, result.hitRatio * 100))}%` }} /></div><b>{(result.hitRatio * 100).toFixed(1)}%</b></div>)}
+          </div>
           <div className="compare-screen-grid">
             {results.map(result => (
               <article className="compare-screen" key={result.policy}>
-                <header className="compare-screen-header">SIM // {result.policy}<span>ACTIVE READOUT</span></header>
+                <header className="compare-screen-header"><span className={`policy-marker policy-marker--${result.policy.toLowerCase()}`} />{result.policy}<span>POLICY RESULT</span></header>
                 <p className="compare-hit-label">HIT RATIO</p>
                 <p className="compare-hit-value">{(result.hitRatio * 100).toFixed(1)}<small>%</small></p>
                 <dl className="compare-screen-metrics">
@@ -112,7 +114,7 @@ export default function ComparisonView() {
               </article>
             ))}
           </div>
-          {takeaway && <p className="compare-takeaway">ANALYSIS // {takeaway}</p>}
+          {takeaway && <div className="compare-takeaway"><span className="analysis-label">READOUT</span><p>{takeaway}</p></div>}
         </>
       )}
       </section>

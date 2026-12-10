@@ -9,7 +9,7 @@ export default function StatsPanel({ stats }: Props) {
     return (
       <section className="panel stats-panel">
         <div className="panel-heading"><div><span>Statistics</span><small>Waiting for first snapshot</small></div></div>
-        <div className="loading-state">Loading statistics…</div>
+        <div className="loading-state">Run requests to see performance metrics.</div>
       </section>
     );
   }

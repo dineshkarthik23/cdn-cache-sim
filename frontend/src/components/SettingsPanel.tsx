@@ -139,10 +139,10 @@ export default function SettingsPanel({
   }
 
   return (
-    <aside className="settings-panel" aria-label="Simulation controls">
+    <div className="settings-panel" aria-label="Simulation controls">
       <div className="control-section">
         <div className="section-heading">
-          <span>Setup</span>
+          <span>Policy and capacity</span>
           <span className={`run-status ${active ? 'run-status--active' : ''}`}>{active ? 'Running' : 'Idle'}</span>
         </div>
 
@@ -182,10 +182,10 @@ export default function SettingsPanel({
           </div>
         )}
 
-        <button type="button" className="btn btn-primary w-full" disabled={active || busy !== null} onClick={handleStart}>
+        <button type="button" className="button button-primary w-full" disabled={active || busy !== null} onClick={handleStart}>
           {busy === 'start' ? 'Starting…' : active ? 'Simulation running' : 'Start simulation'}
         </button>
-        <button type="button" className="btn btn-ghost w-full" disabled={!active || busy !== null} onClick={handleReset}>
+        <button type="button" className="button button-quiet w-full" disabled={!active || busy !== null} onClick={handleReset}>
           {busy === 'reset' ? 'Resetting…' : 'Reset simulation'}
         </button>
       </div>
@@ -197,7 +197,7 @@ export default function SettingsPanel({
           <input className="input-field" type="number" min={LIMITS.batch.min} max={LIMITS.batch.max} step={1} value={batchSize} disabled={!active || busy !== null} onChange={event => setBatchSize(Number(event.target.value))} />
         </label>
         {batchError && <p className="field-error" role="alert">{batchError}</p>}
-        <button type="button" className="btn btn-secondary w-full" disabled={!active || busy !== null} onClick={handleSendBatch}>
+        <button type="button" className="button button-secondary w-full" disabled={!active || busy !== null} onClick={handleSendBatch}>
           {busy === 'batch' ? 'Sending…' : `Send ${batchSize || 0} requests`}
         </button>
         <p className="control-note">Skewed traffic favors popular assets; the sequence is generated in the browser.</p>
@@ -213,7 +213,7 @@ export default function SettingsPanel({
             <option value="FIFO">FIFO</option>
           </select>
         </label>
-        <button type="button" className="btn btn-secondary w-full" disabled={!active || busy !== null} onClick={handleChangePolicy}>
+        <button type="button" className="button button-secondary w-full" disabled={!active || busy !== null} onClick={handleChangePolicy}>
           {busy === 'policy' ? 'Applying…' : 'Apply policy'}
         </button>
 
@@ -222,10 +222,10 @@ export default function SettingsPanel({
           <input className="input-field" type="number" min={LIMITS.capacity.min} max={LIMITS.capacity.max} step={1} value={liveCapacity} disabled={!active || busy !== null} onChange={event => setLiveCapacity(Number(event.target.value))} />
         </label>
         {errors.liveCapacity && <p className="field-error" role="alert">{errors.liveCapacity}</p>}
-        <button type="button" className="btn btn-secondary w-full" disabled={!active || busy !== null} onClick={handleResize}>
+        <button type="button" className="button button-secondary w-full" disabled={!active || busy !== null} onClick={handleResize}>
           {busy === 'resize' ? 'Resizing…' : 'Resize cache'}
         </button>
       </div>
-    </aside>
+    </div>
   );
 }
